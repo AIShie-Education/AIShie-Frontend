@@ -313,6 +313,7 @@ function undo() {
     <div class="quotas-card__actions">
       <el-button
         type="primary"
+        text
         :loading="saving === 'save'"
         :disabled="!changed || (!!saving && saving !== 'save')"
         class="quotas-card__save"

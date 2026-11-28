@@ -227,6 +227,9 @@ function onStale() {
   gap: 12px;
   margin-bottom: 12px;
 }
+.ar-approvals__head > div {
+  min-width: 0;
+}
 .ar-approvals__help {
   margin: 4px 0 0;
   color: var(--el-text-color-secondary);
