@@ -16,7 +16,7 @@ import {
 } from '@/api/runtimeChat'
 import type { ConversationMessage, ConversationView } from '@/api/types'
 import { toApiError } from '@/composables/useAsync'
-import { chatConversationView, chatDraftView, chatMessageView, chatSnapshotView } from './arModel'
+import { chatConversationView, chatDraftView, chatSnapshotView } from './arModel'
 import type { ConversationDraft } from './draft'
 import { firstSeq, lastSeq, mergeMessages, sameMessages, stateOf } from './chat'
 
@@ -90,16 +90,24 @@ export function useConversation(opts: UseConversationOptions) {
     return c.revision >= revision
   }
 
-  function takeView(c: ChatConversation, page: ChatMessage[] = []): boolean {
-    if (!newerConversation(c)) return false
-    const next = chatConversationView(c, agent.value ?? undefined)
-    const mapped = page.map((m) => chatMessageView(m, next))
-    const latestUser = [...mapped].reverse().find((m) => m.author_member_id === next.opener.member_id)
-    const last = mapped.at(-1)
+  /** What the held messages say of where the conversation stands, so a state-only event never forgets it. */
+  function syncViewStanding(next: ConversationView, held: readonly ConversationMessage[]) {
+    const latestUser = [...held].reverse().find((m) => m.author_member_id === next.opener.member_id)
+    const last = held.at(-1)
     next.latest_opener_message_id = latestUser?.id ?? null
     next.last_author_member_id = last?.author_member_id ?? null
-    const retractedAt = mapped.map((m) => m.retracted?.at).filter((x): x is string => !!x).sort().at(-1)
+    const retractedAt = held
+      .map((m) => m.retracted?.at)
+      .filter((x): x is string => !!x)
+      .sort()
+      .at(-1)
     if (retractedAt) next.last_retracted_at = retractedAt
+  }
+
+  function takeView(c: ChatConversation, held: readonly ConversationMessage[] = messages.value): boolean {
+    if (!newerConversation(c)) return false
+    const next = chatConversationView(c, agent.value ?? undefined)
+    syncViewStanding(next, held)
     const changed = !view.value || JSON.stringify(view.value) !== JSON.stringify(next)
     revision = c.revision
     view.value = next
@@ -145,9 +153,12 @@ export function useConversation(opts: UseConversationOptions) {
   function takeSnapshot(out: ChatSnapshot): boolean {
     if (!newerConversation(out.conversation)) return false
     const page = chatSnapshotView(out, agent.value ?? undefined)
-    const changedView = takeView(out.conversation, out.messages ?? [])
-    if (view.value && page.conversation.state !== view.value.state) view.value = page.conversation
     const changedMessages = takeMessages(page.messages)
+    const changedView = takeView(out.conversation, messages.value)
+    // chatSnapshotView settles the state from this page's messages (a proposed question is not still generating).
+    if (view.value && page.conversation.state !== view.value.state) {
+      view.value = { ...view.value, state: page.conversation.state }
+    }
     const answerPending =
       out.conversation.state === 'reply_pending_approval' ||
       (out.messages ?? []).some((m) => m.role === 'assistant' && m.status === 'pending')

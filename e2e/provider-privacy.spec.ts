@@ -30,19 +30,27 @@ async function runtimeCall(
   // This endpoint is not a tool envelope; never include its assertion in an error message.
   const a = reply.body as unknown as { assertion?: string }
   expect(typeof a.assertion).toBe('string')
-  const res = await fetch(`${process.env.E2E_RUNTIME_URL}/runtime/api/v1${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${a.assertion}`,
-      Accept: 'application/json',
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(ifMatch ? { 'If-Match': ifMatch } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  const data = await res.json()
-  expect(res.status, JSON.stringify(data)).toBeLessThan(300)
-  return { data, etag: res.headers.get('etag') }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const res = await fetch(`${process.env.E2E_RUNTIME_URL}/runtime/api/v1${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${a.assertion}`,
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(ifMatch ? { 'If-Match': ifMatch } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (res.status === 429 && attempt < 5) {
+      const wait = Number(res.headers.get('retry-after'))
+      await new Promise((resolve) => setTimeout(resolve, Math.min(Number.isFinite(wait) && wait > 0 ? wait * 1000 : 1000, 10_000)))
+      continue
+    }
+    expect(res.status, JSON.stringify(data)).toBeLessThan(300)
+    return { data, etag: res.headers.get('etag') }
+  }
+  throw new Error('unreachable bounded runtime retries')
 }
 
 const panelOf = (page: Page) => page.locator('#chat-panel')

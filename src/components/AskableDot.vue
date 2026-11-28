@@ -22,7 +22,7 @@ import { fromNow } from '@/utils/format'
 const props = defineProps<{
   hosting?: string | null
   siteChat?: boolean | null
-  who?: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null }
+  who?: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null; available?: boolean }
   /** The agent's name, for the tooltip of one asked (`who`). */
   name?: string
   hintId?: string

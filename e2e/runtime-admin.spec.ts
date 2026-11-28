@@ -32,6 +32,7 @@ const STAMP = Date.now().toString(36)
 
 test.describe('without an agent runtime', () => {
   test('the page says this server has none, and the side bar does not offer it', async ({ page }) => {
+    test.skip(!!process.env.E2E_RUNTIME_URL, 'this case requires the no-runtime environment')
     await signInAsRoot(page)
     const side = await showSideView(page, 'Administration')
     await expect(side.getByRole('link', { name: 'Permission presets' })).toBeVisible()

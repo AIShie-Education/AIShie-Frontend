@@ -126,39 +126,48 @@ async function openConversation(page: Page) {
 
 /** The most recent AR 429 and its advertised retry time on this page. */
 function watchAR429(page: Page, request?: (res: import('@playwright/test').Response) => boolean) {
-  const state = { seen: false, retryAt: 0 }
+  const state = { retryAt: 0, lastStatus: 0 }
   const listener = (res: import('@playwright/test').Response) => {
-    if (res.status() !== 429 || (request && !request(res))) return
+    if (request && !request(res)) return
+    state.lastStatus = res.status()
+    if (res.status() !== 429) return
     const seconds = Number(res.headers()['retry-after'])
     if (!Number.isFinite(seconds) || seconds < 0) return
-    state.seen = true
     state.retryAt = Date.now() + Math.ceil(seconds) * 1000
   }
   page.on('response', listener)
-  return { state, stop: () => page.off('response', listener) }
+  return {
+    state,
+    stop: () => page.off('response', listener),
+    next: () => page.waitForResponse((res) => request ? request(res) : res.status() === 429, { timeout: 15_000 }),
+  }
 }
 
 /** Uses AR's Retry-After and the existing retry control, never a blind wait. */
 async function retryAR429(button: Locator, watched: ReturnType<typeof watchAR429>) {
-  expect(watched.state.seen, 'the failed AR request was rate-limited').toBe(true)
+  expect(watched.state.lastStatus, 'the failed AR request was rate-limited').toBe(429)
   await expect(button).toBeVisible()
   await button.page().waitForTimeout(Math.max(0, watched.state.retryAt - Date.now()))
+  const next = watched.next()
   await button.click()
-  // A later failure must carry a fresh 429, not reuse this one's observation.
-  watched.state.seen = false
+  await next
+  await button.page().evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
 }
 
 /** Chooses files with the paperclip, through the browser's own dialog. */
 async function attachWithPaperclip(page: Page, panel: Locator, files: FileSpec[]) {
-  const watched = watchAR429(
-    page,
-    (res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/attachments'),
-  )
+  const watches = files.map((file) => ({
+    file,
+    watched: watchAR429(
+      page,
+      (res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/attachments') && new URL(res.url()).searchParams.get('filename') === file.name,
+    ),
+  }))
   try {
     const chooser = page.waitForEvent('filechooser')
     await panel.getByRole('button', { name: 'Attach files' }).click()
     await (await chooser).setFiles(files)
-    for (const file of files) {
+    for (const { file, watched } of watches) {
       const chip = panel.locator('.chat-chip').filter({ hasText: file.name })
       for (let attempt = 0; ; attempt++) {
         await expect(chip).toHaveClass(/is-(?:done|failed)/)
@@ -171,7 +180,7 @@ async function attachWithPaperclip(page: Page, panel: Locator, files: FileSpec[]
       await expect(chip).toHaveClass(/is-done/)
     }
   } finally {
-    watched.stop()
+    for (const { watched } of watches) watched.stop()
   }
 }
 
@@ -350,27 +359,15 @@ test.describe.serial('files in the chat', () => {
     expect(pending.body).toBe(WITHDRAW_QUESTION)
     const attachmentId = pending.attachments![0]!.id
     const mine = panel.locator('.chat-msg').filter({ hasText: WITHDRAW_QUESTION })
+    await expect(mine).toBeVisible()
     await expect(mine.locator('.msg-file')).toHaveCount(1)
+    await expect(panel.locator('.chat-pane__typing')).toBeVisible()
 
     const withdrawn = panel.locator('.chat-msg.is-retracted')
-    const withdrawing = watchAR429(
-      page,
-      (res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/withdraw'),
-    )
-    try {
-      for (let attempt = 0; ; attempt++) {
-        // Withdrawal replaces the pending row immediately; dispatch avoids a
-        // Playwright actionability wait on that deliberately detached button.
-        await panel.getByRole('button', { name: 'Stop', exact: true }).dispatchEvent('click')
-        await expect.poll(async () => (await withdrawn.count()) > 0 || withdrawing.state.seen).toBe(true)
-        if (await withdrawn.count()) break
-        expect(attempt, 'withdraw was still refused after advertised retries').toBeLessThan(4)
-        await retryAR429(panel.getByRole('button', { name: 'Stop', exact: true }), withdrawing)
-      }
-      await expect(withdrawn).toBeVisible()
-    } finally {
-      withdrawing.stop()
-    }
+    // The AR client performs its bounded Retry-After retries. Click once and
+    // wait for the retracted row; never click a button that was removed.
+    await panel.getByRole('button', { name: 'Stop', exact: true }).dispatchEvent('click')
+    await expect(withdrawn).toBeVisible({ timeout: 30_000 })
     await expect(withdrawn.locator('.msg-file')).toHaveCount(0)
     await expect(panel.locator('.msg-file').filter({ hasText: WITHDRAW_NOTES.name })).toHaveCount(0)
     await expect(box).toHaveValue(WITHDRAW_QUESTION)
@@ -410,6 +407,10 @@ test.describe.serial('files in the chat', () => {
       return route.continue()
     })
     const posts = attachmentPosts(page)
+    const smallWatch = watchAR429(
+      page,
+      (res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/attachments') && new URL(res.url()).searchParams.get('filename') === 'small.csv',
+    )
     const panel = await openConversation(page)
     const box = panel.locator('textarea')
     const send = panel.getByRole('button', { name: 'Send' })
@@ -446,7 +447,17 @@ test.describe.serial('files in the chat', () => {
     await expect(panel.locator('.chat-composer__file-line')).toHaveText('Waiting for the files to upload…')
     await expect.poll(() => release !== null).toBe(true)
     ;(release as (() => void) | null)?.()
-    await expect(small).toHaveClass(/is-done/)
+    try {
+      for (let attempt = 0; ; attempt++) {
+        await expect(small).toHaveClass(/is-(?:done|failed)/)
+        if (!(await small.evaluate((el) => el.classList.contains('is-failed')))) break
+        expect(attempt, 'small.csv was still refused after advertised retries').toBeLessThan(4)
+        await retryAR429(small.getByRole('button', { name: 'Upload “small.csv” again' }), smallWatch)
+      }
+      await expect(small).toHaveClass(/is-done/)
+    } finally {
+      smallWatch.stop()
+    }
     await expect(send).toBeEnabled()
     expect(posts).toHaveLength(1)
   })

@@ -129,9 +129,10 @@ describe('AgentPicker', () => {
 
   it('says what each agent is to the caller, that it is one, and whether it can be asked now', async () => {
     respondents = [
-      { ...tutor, last_seen_at: null },
+      { ...tutor, answer_level: 'denied', last_seen_at: null },
       {
         ...tutor,
+        answer_level: 'denied',
         member_id: 'mine',
         display_name: 'My helper',
         is_my_delegate: true,

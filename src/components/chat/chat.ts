@@ -187,13 +187,16 @@ export function stateOf(view: Pick<ConversationView, 'state' | 'status'>): Conve
 export type Availability = 'gone' | 'paused' | 'notAnswering' | 'never' | 'offline' | 'online' | 'human'
 
 export function availabilityOf(
-  r: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null },
+  r: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null; available?: boolean },
   now: number = Date.now(),
 ): Availability {
   if (r.seat_status === 'removed' || r.seat_status === 'expired') return 'gone'
   if (r.seat_status === 'paused') return 'paused'
   if (r.answer_level === 'denied') return 'notAnswering'
   if (r.kind !== 'agent') return 'human'
+  // AR supplies fresh offered/authorized availability; never synthesize it
+  // from Core's legacy last_seen_at when that explicit fact is present.
+  if (typeof r.available === 'boolean') return r.available ? 'online' : 'paused'
   const p = presenceOf(r.last_seen_at, now, ONLINE_WITHIN_MS)
   return p === 'seen' ? 'offline' : p
 }

@@ -547,7 +547,7 @@ async function arRaw(
       },
       body: raw,
     })
-    if (res.status !== 429 || attempt >= 3) return res
+    if (res.status !== 429 || attempt >= 5) return res
     // Respect the server's throttle instead of turning a transient management
     // call into a false test failure. No request body or assertion is logged.
     await res.arrayBuffer().catch(() => {})
@@ -617,6 +617,8 @@ export async function arAttachment(who: Pick<DemoActor, 'token'>, courseId: stri
 export interface ModelRule {
   match: string
   answer: string
+  /** Only for review instructions outside the latest user message. */
+  matchAnywhere?: boolean
   delayMs?: number
   steps?: { query: string; read?: boolean; hit?: number }[]
 }

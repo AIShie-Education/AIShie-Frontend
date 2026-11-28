@@ -1301,6 +1301,19 @@ describe('runtimeFetch for AR chat streams and bytes', () => {
     expect(await res.text()).toBe(': connected\n\n')
   })
 
+  it('repeats a rate-limited read after Retry-After, but never a stream', async () => {
+    runtimeAnswers.push(json(429, { error: { code: 'rate_limited', message: 'slow' } }, { 'Retry-After': '1' }))
+    runtimeAnswers.push(text(200, 'bytes', 'text/plain'))
+    const res = await pastRetries(rt.runtimeFetch('/courses/k1/attachments/a1'))
+    expect(await res.text()).toBe('bytes')
+    expect(runtimeCalls()).toHaveLength(2)
+
+    runtimeAnswers.push(json(429, { error: { code: 'rate_limited', message: 'slow' } }, { 'Retry-After': '1' }))
+    const err = await failure(rt.runtimeFetch('/courses/k1/conversations/c1/stream', { headers: { Accept: 'text/event-stream' } }))
+    expect(err.status).toBe(429)
+    expect(runtimeCalls()).toHaveLength(3)
+  })
+
   it('mints a fresh assertion once after AR’s 401 and repeats the same request', async () => {
     runtimeAnswers.push(json(401, { error: { code: 'unauthenticated', message: 'expired' } }))
     runtimeAnswers.push(text(200, 'abc', 'text/plain'))

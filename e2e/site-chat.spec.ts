@@ -256,7 +256,7 @@ test.describe.serial('site chat: an agent is asked here only while AIshie’s ru
     await composer.press('Enter')
     await expect(panel.locator('.chat-msg').filter({ hasText: QUESTION })).toBeVisible()
     // The agent at work (the runtime runs it): the working line, counting the seconds.
-    await expect(panel.locator('.chat-pane__typing .chat-status')).toContainText('Thinking…')
+    await expect(panel.locator('.chat-pane__typing .chat-status__label, .chat-pane__typing .chat-steps__text').first()).toContainText('Thinking…')
     await expect(panel.locator('.chat-pane__notice.is-elsewhere')).toHaveCount(0)
     // The page stays where it was; the conversation is in the panel.
     await expect(page).toHaveURL(new RegExp(`${coursePath()}$`))

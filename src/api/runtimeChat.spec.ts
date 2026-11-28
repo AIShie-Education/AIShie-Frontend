@@ -88,7 +88,7 @@ describe('runtimeChat canonical routes', () => {
     expect(requests.map((r) => [r.method, r.path, r.opts.body, r.opts.retry])).toEqual([
       ['POST', '/courses/k1/conversations', { agent_id: 'agt1', body: 'Question', attachment_ids: ['a1'], idempotency_key: 'new-key' }, true],
       ['POST', '/courses/k1/conversations/c1/messages', { body: 'Again', idempotency_key: 'ask-key' }, true],
-      ['POST', '/courses/k1/conversations/c1/withdraw', { message_id: 'm1' }, false],
+      ['POST', '/courses/k1/conversations/c1/withdraw', { message_id: 'm1' }, true],
       ['POST', '/courses/k1/conversations/c1/close', {}, false],
     ])
   })

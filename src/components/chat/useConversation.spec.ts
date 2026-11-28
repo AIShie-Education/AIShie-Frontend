@@ -197,6 +197,10 @@ describe('useConversation over AR alone', () => {
     expect(m.body).toBeNull()
     expect(m.attachments).toBeUndefined()
     expect(c.draft.value).toBeNull()
+    // AR follows a retraction with a state-only event: it must not forget who wrote last, nor the retraction.
+    await emit(streams[0]!, 'state', { conversation: conversation({ state: 'answered', revision: 3 }) })
+    expect(c.view.value?.last_author_member_id).toBe('user')
+    expect(c.view.value?.last_retracted_at).toBe('2026-09-26T12:02:00Z')
     dispose()
   })
 

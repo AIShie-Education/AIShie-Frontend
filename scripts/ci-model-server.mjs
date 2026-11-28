@@ -22,7 +22,8 @@ const ruleFor = (body) => {
   let rules = []
   try { rules = JSON.parse(readFileSync(rulesFile, 'utf8')) } catch { return null }
   const text = userText(body)
-  return rules.find((r) => typeof r.match === 'string' && text.includes(r.match)) ?? null
+  const allText = (body.messages ?? []).map((m) => textOf(m.content)).join('\n')
+  return rules.find((r) => typeof r.match === 'string' && (r.matchAnywhere ? allText : text).includes(r.match)) ?? null
 }
 const callNames = (body) => {
   const names = new Map()

@@ -464,7 +464,7 @@ test.describe('an AR pending answer sent back for changes', () => {
     // The first prompt has only the question. A revised generation also carries
     // the reviewer's note, so the first matching rule proves that AR used it.
     modelRules([
-      { match: ANSWER_NOTE, answer: ANSWER_REVISED },
+      { match: ANSWER_NOTE, answer: ANSWER_REVISED, matchAnywhere: true },
       { match: QUESTION, answer: ANSWER },
     ])
     const created = await arCall(d.actors.yuki, 'POST', `/courses/${c}/conversations`, {
@@ -477,7 +477,10 @@ test.describe('an AR pending answer sent back for changes', () => {
     w.answerId = await waitForAnswer(ANSWER)
     const pending = await arMessages(d.actors.yuki, c, w.conversationId)
     expect(pending.conversation.state).toBe('reply_pending_approval')
-    expect(pending.messages.some((m) => m.body === ANSWER && m.status === 'pending')).toBe(true)
+    const proposed = pending.messages.find((m) => m.role === 'assistant' && m.status === 'pending')
+    expect(proposed).toBeTruthy()
+    // The opener never receives a pending answer's body, sources or usage.
+    expect(proposed?.body ?? null).not.toBe(ANSWER)
     w.beforeRevision = pending.conversation.revision
 
     await signIn(page, d.actors.instructor)
@@ -512,7 +515,9 @@ test.describe('an AR pending answer sent back for changes', () => {
     expect(w.revisionId).not.toBe(w.answerId)
     const revised = await arMessages(d.actors.yuki, c, w.conversationId)
     expect(revised.conversation.revision).toBeGreaterThan(w.beforeRevision)
-    expect(revised.messages.some((m) => m.body === ANSWER_REVISED && m.status === 'pending')).toBe(true)
+    const revisedPending = revised.messages.find((m) => m.role === 'assistant' && m.status === 'pending')
+    expect(revisedPending).toBeTruthy()
+    expect(revisedPending?.body ?? null).not.toBe(ANSWER_REVISED)
 
     await page.reload()
     const revision = page.locator(`.ar-approval-card[data-approval-id="${w.revisionId}"]`)

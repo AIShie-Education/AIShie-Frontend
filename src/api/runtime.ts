@@ -301,15 +301,18 @@ function retryAfterMs(h: Headers): number {
 /**
  * Sends, and when retry is true sends again what met no answer, a rate
  * limit or a gateway error, up to three times: a read, or a write the
- * runtime answers once however often it is sent (§5.14).
+ * runtime answers once however often it is sent (§5.14). A token bucket may
+ * still be empty after one Retry-After interval, so allow up to six bounded
+ * attempts rather than failing a usable upload or history read immediately.
  */
 async function sendWithRetry(retry: boolean, ...args: Parameters<typeof send>): Promise<RawResponse> {
-  const attempts = retry ? 3 : 1
+  let attempts = retry ? 3 : 1
   let last: RawResponse | ApiError | undefined
   for (let i = 0; i < attempts; i++) {
     try {
       const raw = await send(...args)
       if (raw.status === 429 || raw.status === 502 || raw.status === 503 || raw.status === 504) {
+        if (retry && raw.status === 429) attempts = 6
         last = raw
         if (i < attempts - 1) await sleep(raw.status === 429 ? retryAfterMs(raw.headers) : 500 * 2 ** i)
         continue
@@ -539,6 +542,12 @@ export interface RuntimeFetchOptions {
   headers?: Record<string, string>
   body?: BodyInit
   signal?: AbortSignal
+  /**
+   * Send again after no answer, a rate limit or a gateway error. A plain GET
+   * is retried (a stream is not: its caller reconnects with its own backoff);
+   * any other method only when this is true, for a write that is safe to repeat.
+   */
+  retry?: boolean
 }
 
 /**
@@ -566,13 +575,42 @@ export async function runtimeFetch(path: string, opts: RuntimeFetchOptions = {})
       throw clientError('network', 0, 'the agent runtime could not be reached')
     }
   }
+  const retry = opts.retry ?? (method === 'GET' && opts.headers?.Accept !== 'text/event-stream')
+  const callWithRetry = async (token: string): Promise<Response> => {
+    let attempts = retry ? 3 : 1
+    let lastRes: Response | undefined
+    let lastErr: unknown
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const r = await call(token)
+        if (r.status === 429 || r.status === 502 || r.status === 503 || r.status === 504) {
+          if (retry && r.status === 429) attempts = 6
+          lastRes = r
+          if (i < attempts - 1) {
+            // Do not keep the refused answer's connection alive while waiting.
+            if (r.body) void r.body.cancel().catch(() => undefined)
+            await sleep(r.status === 429 ? retryAfterMs(r.headers) : 500 * 2 ** i)
+          }
+          continue
+        }
+        return r
+      } catch (e) {
+        if (!(e instanceof ApiError) || !e.isNetwork) throw e
+        lastErr = e
+        lastRes = undefined
+        if (i < attempts - 1) await sleep(500 * 2 ** i)
+      }
+    }
+    if (lastRes) return lastRes
+    throw lastErr
+  }
   let token = await assertion()
-  let res = await call(token)
+  let res = await callWithRetry(token)
   if (res.status === 401) {
     // Do not keep a response body (and its connection) alive while reauthenticating.
     if (res.body) void res.body.cancel().catch(() => undefined)
     token = await assertion(token)
-    res = await call(token)
+    res = await callWithRetry(token)
   }
   if (res.status < 200 || res.status >= 300) throw await responseError(res)
   return res

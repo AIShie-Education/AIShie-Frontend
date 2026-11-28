@@ -30,7 +30,7 @@ const props = defineProps<{
 const { t, locale } = useI18n()
 const now = useNow()
 
-const availability = computed(() => availabilityOf(props.who, now.value))
+const availability = computed(() => availabilityOf(props.available ? { ...props.who, available: true } : props.who, now.value))
 const askable = computed(() => props.available === true || availability.value === 'online' || availability.value === 'human')
 const text = computed(() => (askable.value ? t('common.presence.askable') : t('common.presence.paused')))
 const why = computed(() => {

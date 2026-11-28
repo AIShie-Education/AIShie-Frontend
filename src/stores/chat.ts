@@ -46,7 +46,7 @@ export interface HistoryList {
 /** Conversations per page of the history (Core's default; its most is 100). */
 export const HISTORY_PAGE = 50
 /** The newest conversations read for the count on the chat's button: one page. */
-export const UNREAD_PAGE = 50
+export const UNREAD_PAGE = 200
 
 /**
  * Whether the history shows a conversation: one with an agent. A conversation

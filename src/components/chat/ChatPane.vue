@@ -923,6 +923,8 @@ const notice = computed<{ type: 'info' | 'warning' | 'success'; text: string; su
 const closedReason = computed(() => {
   const n = status.value?.notice
   if (n?.kind !== 'closed' || !n.reason) return null
+  // AR's canonical close has this internal marker, not a user-written reason.
+  if ('text' in n.reason && n.reason.text === 'closed_by_opener') return null
   return 'code' in n.reason
     ? t(`enums.closedReason.${n.reason.code}`)
     : t('chat.closed.said', { reason: n.reason.text })

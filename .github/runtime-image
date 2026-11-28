@@ -1,4 +1,4 @@
 # The AIshie Agent Runtime used by the provider-privacy integration test.
 # The tag names the merge commit; the digest is what is pulled. Core is pinned
 # separately in .github/core-image, at the companion authorization contract.
-ghcr.io/aishie-education/aishie-agent-runtime:0.3.0@sha256:5f8c152b00d0583bef6c250eeecc83125783ea274d835c4f33a20128fdc7f863
+ghcr.io/aishie-education/aishie-agent-runtime:sha-d8c7cd0@sha256:a43d41f9ef86c7766d457f4329b55ffecc9a3633037f802d94f650b4e693ffe8

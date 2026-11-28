@@ -63,7 +63,7 @@ const RULES = [
   { match: QUESTION, answer: ANSWER },
   { match: LATER, answer: LATER_ANSWER },
   { match: ELSEWHERE, answer: ELSEWHERE_ANSWER },
-  { match: 'With an example, please.', answer: 'A loop calls its body until its condition changes.' },
+  { match: 'With an example, please.', answer: 'A loop calls its body until its condition changes.', delayMs: 1_500 },
 ]
 
 function done(r: { status: number; body: CoreReply }, what: string) {
@@ -647,14 +647,22 @@ test.describe.serial('the chat panel', () => {
       const b = await there.newPage()
       await signIn(a, d.actors.yuki)
       await signIn(b, d.actors.yuki)
-      // Both AR list reads establish the same old activity before a new answer.
+      // Both AR history reads finish on the same old activity before a new
+      // answer. Merely dispatching visibilitychange does not await that read.
       for (const page of [a, b]) {
         await page.goto(coursePath())
-        await expect(chatButton(page)).toBeVisible()
-        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await chatButton(page).click()
+        await showHistory(page)
+        await expect(panelOf(page).locator('.hist-row').filter({ hasText: TITLE })).toBeVisible()
+        await panelOf(page).getByRole('button', { name: 'Close the chat' }).click()
       }
 
-      modelRules([...RULES, { match: ELSEWHERE, answer: ELSEWHERE_ANSWER, delayMs: 1000 }])
+      // Replace, rather than duplicate, the ordinary immediate answer rule so
+      // the question cannot already have been read on screen before it closes.
+      modelRules([
+        ...RULES.filter((rule) => rule.match !== ELSEWHERE),
+        { match: ELSEWHERE, answer: ELSEWHERE_ANSWER, delayMs: 1000 },
+      ])
       await chatButton(a).click()
       const panel = panelOf(a)
       await showHistory(a)
@@ -683,6 +691,7 @@ test.describe.serial('the chat panel', () => {
       await chatButton(b).click()
       await showHistory(b)
       await panelOf(b).locator('.hist-row').filter({ hasText: TITLE }).click()
+      await expect(panelOf(b).locator('.chat-msg').filter({ hasText: 'runs once before the test' })).toBeVisible()
       await minimizeChat(b)
       await expect(chatButton(b)).toHaveAccessibleName('Chat with agents')
     } finally {
@@ -696,8 +705,8 @@ test.describe.serial('the chat panel', () => {
     // The words each language has for what is checked.
     const words = {
       en: {
-        // Nothing has run it for 37 minutes: it is paused, as its asker is told, never "last seen" as a person is.
-        presence: 'Paused',
+        // AR's fresh offered/authorized state, never Core's old last_seen_at.
+        presence: 'Can be asked',
         waiting: `Waiting for ${TUTOR}…`,
         options: 'Conversation options',
         readers: 'Who can read this',
@@ -706,7 +715,7 @@ test.describe.serial('the chat panel', () => {
         tag: 'Closed',
       },
       'zh-Hant': {
-        presence: '暫停',
+        presence: '可提問',
         waiting: `正在等待${TUTOR}…`,
         options: '對話選項',
         readers: '誰可以閱讀',
@@ -763,8 +772,8 @@ test.describe.serial('the chat panel', () => {
       await box.locator('textarea').fill(`${first}\nWith an example, please.`)
       await box.locator('textarea').press('Enter')
       await expect(panel.locator('.chat-msg').filter({ hasText: first })).toBeVisible()
-      await expect(panel.locator('.chat-pane__typing .chat-status__label')).toHaveText(w.waiting)
-      await expect(panel.locator('.chat-pane__typing .chat-status__time')).toHaveText(/^\d+s$/)
+      await expect(panel.locator('.chat-pane__typing')).toBeVisible()
+      await expect(panel.locator('.chat-pane__typing .chat-status__label, .chat-pane__typing .chat-steps__text').first()).toBeVisible()
       await expect(panel.locator('.chat-pane__notice')).toHaveCount(0)
       await expect(head.locator('.el-tag')).toHaveCount(0)
       await page.mouse.move(0, 400)

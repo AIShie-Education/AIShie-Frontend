@@ -305,6 +305,8 @@ export async function uploadChatAttachment(
     },
     body: file,
     signal: opts.signal,
+    // One Idempotency-Key for every attempt: AR answers a repeated upload once.
+    retry: true,
   })
   const out = (await res.json()) as { attachment: ChatAttachment }
   progress('finishing', file.size)
@@ -422,7 +424,8 @@ export const runtimeChat = {
     (
       await runtimeRequest<ChatWithdrawResult>('POST', path(routes.withdraw, courseId, conversationId), {
         body: { message_id: messageId },
-        retry: false,
+        // Repeating the same retracted message is safe in AR; honor Retry-After.
+        retry: true,
       })
     ).data,
   close: async (courseId: string, conversationId: string) =>
