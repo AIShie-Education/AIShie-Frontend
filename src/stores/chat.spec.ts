@@ -13,6 +13,10 @@ const coreCalls: string[] = []
 let hold: Promise<void> | null = null
 /** Happens once a read has been answered (a conversation moving between two pages). */
 let between: (() => void) | null = null
+/** How many AR list reads are under way at once, the most there were, and the agents reads made. */
+let inFlight = 0
+let maxInFlight = 0
+const agentReads: string[] = []
 
 vi.mock('@/api/http', async (orig) => {
   const real = await orig<typeof import('@/api/http')>()
@@ -30,20 +34,31 @@ vi.mock('@/api/runtimeChat', async (orig) => {
   return {
     ...real,
     runtimeChat: {
-      agents: vi.fn(async (courseId: string) => ({
-        agents: [
-          {
-            agent_id: 'tutor-actor',
-            display_name: mine.find((c) => c.course.course_id === courseId)?.respondent.display_name ?? 'Course tutor',
-            answers_course: true,
-            answer_level: 'autonomous',
-          },
-        ],
-      })),
-      list: vi.fn(async (courseId: string, args: { limit?: number; after?: string } = {}) => {
-        reads.push({ tool: 'ar.list', args: { course_id: courseId, ...args } })
+      agents: vi.fn(async (courseId: string) => {
+        agentReads.push(courseId)
+        return {
+          agents: [
+            {
+              agent_id: 'tutor-actor',
+              display_name: mine.find((c) => c.course.course_id === courseId)?.respondent.display_name ?? 'Course tutor',
+              answers_course: true,
+              answer_level: 'autonomous',
+            },
+          ],
+        }
+      }),
+      list: vi.fn(async (courseId: string, args: { limit?: number; after?: string; signal?: AbortSignal } = {}) => {
+        const { signal: _signal, ...query } = args
+        reads.push({ tool: 'ar.list', args: { course_id: courseId, ...query } })
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
         const snapshot = mine.map((c) => ({ ...c }))
-        if (hold) await hold
+        try {
+          if (hold) await hold
+          else await Promise.resolve()
+        } finally {
+          inFlight--
+        }
         if (fail) throw fail
         const list = snapshot.filter((c) => c.course.course_id === courseId && c.respondent.kind === 'agent')
         const from = args.after ? list.findIndex((c) => c.conversation_id === args.after) + 1 : 0
@@ -128,6 +143,9 @@ beforeEach(() => {
   hold = null
   between = null
   reads.length = 0
+  inFlight = 0
+  maxInFlight = 0
+  agentReads.length = 0
   coreCalls.length = 0
   setActivePinia(createPinia())
 })
@@ -290,6 +308,35 @@ describe('what is unread', () => {
   })
 })
 
+describe('what the background reads cost', () => {
+  it('counts in the background one course at a time, and asks for no agent: it needs no names', async () => {
+    const chat = signIn()
+    mine = [item('c1', 'k1'), item('c2', 'k2')]
+    await chat.pollUnread()
+    expect(reads.filter((r) => r.tool === 'ar.list').length).toBeGreaterThan(1)
+    expect(maxInFlight).toBe(1)
+    expect(agentReads).toEqual([])
+  })
+
+  it('stops reading the courses still to come once it is cut short', async () => {
+    const chat = signIn()
+    mine = [item('c1', 'k1'), item('c2', 'k2')]
+    const ctrl = new AbortController()
+    ctrl.abort()
+    await chat.pollUnread({ signal: ctrl.signal })
+    expect(reads.filter((r) => r.tool === 'ar.list')).toEqual([])
+    expect(chat.unreadCount).toBe(0)
+  })
+
+  it('names the agents for the history only of a course that has conversations, two courses at a time at most', async () => {
+    const chat = signIn()
+    mine = [item('c1', 'k1')]
+    await chat.loadHistory('all')
+    expect(agentReads).toEqual(['k1'])
+    expect(maxInFlight).toBeLessThanOrEqual(2)
+  })
+})
+
 describe('the history', () => {
   it('reads the caller’s conversations with agents, newest first, of one course or of all', async () => {
     const chat = signIn()
@@ -320,6 +367,9 @@ describe('the history', () => {
     expect(chat.histories.all!.hasMore).toBe(true)
 
     reads.length = 0
+  inFlight = 0
+  maxInFlight = 0
+  agentReads.length = 0
     await chat.loadMoreHistory('all')
     expect(reads.filter((r) => r.args.course_id === 'k1').map((r) => r.args)).toEqual([
       { course_id: 'k1', limit: HISTORY_PAGE * 2 },

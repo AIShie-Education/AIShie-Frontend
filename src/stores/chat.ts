@@ -232,13 +232,19 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** One course's latest AR page, enriched with the course/agent names the chat already shows. */
-  async function readCourse(courseId: string, limit: number) {
+  async function readCourse(
+    courseId: string,
+    limit: number,
+    opts: { withAgents?: boolean; signal?: AbortSignal } = {},
+  ) {
     const membership = session.liveMemberships.find((m) => m.course_id === courseId)
     if (!membership) return { rows: [] as MyConversation[], more: false }
-    const [out, offered] = await Promise.all([
-      runtimeChat.list(courseId, { limit }),
-      runtimeChat.agents(courseId).catch(() => ({ agents: [] })),
-    ])
+    const out = await runtimeChat.list(courseId, { limit, ...(opts.signal ? { signal: opts.signal } : {}) })
+    // The agents' names are only needed for conversations there are; a course with none costs one read, not two.
+    const offered =
+      opts.withAgents !== false && (out.conversations?.length ?? 0) > 0
+        ? await runtimeChat.agents(courseId, opts.signal ? { signal: opts.signal } : {}).catch(() => ({ agents: [] }))
+        : { agents: [] }
     const agents = new Map((offered.agents ?? []).map((a) => [a.agent_id, a]))
     const wasRead = coursesRead.has(courseId)
     const rows = (out.conversations ?? []).map((c: ChatConversation) => {
@@ -255,19 +261,44 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** Reads and merges the caller's AR conversations, one course or every membership's course. */
-  async function readMine(args: { course_id?: string; limit: number }) {
+  async function readMine(args: { course_id?: string; limit: number; withAgents?: boolean; signal?: AbortSignal }) {
     const g = generation
     const askedAt = marks
     const ids = args.course_id
       ? [args.course_id]
       : [...new Set(session.liveMemberships.map((m) => m.course_id))]
-    const pages = await Promise.all(ids.map((id) => readCourse(id, args.limit)))
-    const conversations = pages
+    // A person in many courses must not send every read at once: AR rate-limits them, and a page's own reads
+    // would be refused with the background's. The background count reads one course at a time, the history two.
+    const width = args.withAgents === false ? 1 : 2
+    const stopped = () => g !== generation || !!args.signal?.aborted
+    const pages: Awaited<ReturnType<typeof readCourse>>[] = new Array(ids.length)
+    let next = 0
+    let failure: unknown = null
+    let failed = false
+    async function worker() {
+      while (!failed && !stopped()) {
+        const i = next++
+        if (i >= ids.length) return
+        try {
+          pages[i] = await readCourse(ids[i]!, args.limit, { withAgents: args.withAgents, signal: args.signal })
+        } catch (e) {
+          if (!failed) {
+            failed = true
+            failure = e
+          }
+          return
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(width, ids.length) }, worker))
+    if (failed) throw failure
+    const read = pages.filter((p): p is Awaited<ReturnType<typeof readCourse>> => !!p)
+    const conversations = read
       .flatMap((p) => p.rows)
       .sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at))
       .slice(0, args.limit)
-    if (g === generation) noteUnread(conversations, askedAt)
-    return { conversations, next: pages.some((p) => p.more) ? ('more' as string | null) : null }
+    if (!stopped()) noteUnread(conversations, askedAt)
+    return { conversations, next: read.some((p) => p.more) ? ('more' as string | null) : null }
   }
 
   /** The conversation on screen has been read locally; no Core write is sent. */
@@ -295,8 +326,8 @@ export const useChatStore = defineStore('chat', () => {
   const unreadCount = computed(() => unreadIds.value.size)
 
   /** Reads the newest page of the caller's conversations again, for the count on the chat's button. */
-  async function pollUnread() {
-    await readMine({ limit: UNREAD_PAGE })
+  async function pollUnread(opts: { signal?: AbortSignal } = {}) {
+    await readMine({ limit: UNREAD_PAGE, withAgents: false, signal: opts.signal })
   }
 
   // --- The history ----------------------------------------------------------------------

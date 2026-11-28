@@ -147,8 +147,9 @@ vi.mock('@/api/runtimeChat', async (orig) => {
           })),
         }
       }),
-      list: vi.fn(async (courseId: string, args: { limit?: number; after?: string } = {}) => {
-        reads.push({ tool: 'ar.list', args: { course_id: courseId, ...args } })
+      list: vi.fn(async (courseId: string, args: { limit?: number; after?: string; signal?: AbortSignal } = {}) => {
+        const { signal: _signal, ...query } = args
+        reads.push({ tool: 'ar.list', args: { course_id: courseId, ...query } })
         return {
           conversations: mine
             .filter((c) => c.course.course_id === courseId)

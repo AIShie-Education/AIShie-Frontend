@@ -94,7 +94,10 @@ async function kensConversation(): Promise<string> {
 async function openStoredConversation(page: Page) {
   await page.goto(coursePath())
   const panel = page.locator('#chat-panel')
-  if (!(await panel.isVisible())) await chatButton(page).click()
+  const button = chatButton(page)
+  await expect(button).toBeVisible()
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  await expect(panel).toBeVisible()
   const history = panel.getByRole('button', { name: 'History', exact: true })
   const row = panel.locator('.hist-row').filter({ hasText: QUESTION })
   await expect(async () => {
@@ -332,10 +335,15 @@ test.describe.serial('site chat: an agent is asked here only while AIshie’s ru
     const d = demo()
     // Resume the same AR-hosted row; no Core hosting/token helper is involved.
     await tutorPaused(false)
+    // The runtime issues the agent its token again in the background: asked only once Core offers it again.
+    await expect.poll(() => respondentNames(d.actors.ken.token), { timeout: 20_000 }).toContain(TUTOR)
     await signIn(page, d.actors.ken)
     const panel = await openStoredConversation(page)
     const composer = panel.locator('.chat-pane textarea')
     await expect(composer).toBeEnabled()
+    // The page has read whom it may ask, and the agent is among them, before it stops.
+    await expect(panel.locator('.chat-pane__privacy')).toBeVisible()
+    await expect(panel.locator('.chat-pane__notice.is-elsewhere')).toHaveCount(0)
     await composer.fill(LATE)
 
     // It stops while the page is open, before the page has looked again.

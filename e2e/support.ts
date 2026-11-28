@@ -191,7 +191,10 @@ export function chatWindow(page: Page) {
 /** Opens the chat from its button, unless it is open already. */
 export async function openChat(page: Page) {
   const panel = chatWindow(page)
-  if (!(await panel.isVisible())) await chatButton(page).click()
+  const button = chatButton(page)
+  // A page just loaded restores the chat as it was left: its button decides, not the panel not being there yet.
+  await expect(button).toBeVisible()
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
   await expect(panel).toBeVisible()
   return panel
 }

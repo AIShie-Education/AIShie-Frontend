@@ -54,8 +54,9 @@ const PDF_NAME = `lists-${STAMP}.pdf`
 const NOTES = `COMP1001_Lecture04_Lists_Tuples_and_Dictionaries_${STAMP}`
 const Q = (n: number) => `Question ${n} about lists (${STAMP})`
 const A = (n: number) => `Answer ${n}: a list keeps its order (${STAMP}).`
-const PAGE_MARK = (n: number) => ['amber', 'cobalt', 'violet'][n - 1] ?? 'other'
-const NOTES_MARK = 'quartz'
+// One token each, with this run's stamp, so a retry never finds the lecture an attempt before left.
+const PAGE_MARK = (n: number) => `${['amber', 'cobalt', 'violet'][n - 1] ?? 'other'}${STAMP}`
+const NOTES_MARK = `quartz${STAMP}`
 
 type Catalogue = { tools?: { name: string; input_schema?: { properties?: Record<string, unknown> } }[] }
 /** Whether a catalogue's conversation.answer takes the sources an answer relied on. */

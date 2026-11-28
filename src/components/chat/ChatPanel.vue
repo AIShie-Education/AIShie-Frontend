@@ -301,7 +301,7 @@ function onDrop(e: DragEvent) {
 
 // --- Answers noticed with the panel closed ------------------------------------
 // Where the caller may ask somewhere, as the button that shows the count is offered.
-usePolling(() => chat.pollUnread(), { intervalMs: UNREAD_POLL_MS, enabled: () => chat.courses.length > 0 })
+usePolling(({ signal }) => chat.pollUnread({ signal }), { intervalMs: UNREAD_POLL_MS, enabled: () => chat.courses.length > 0 })
 </script>
 
 <template>
