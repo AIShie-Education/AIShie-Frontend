@@ -1,0 +1,28 @@
+// 浏览器 OAuth 2.1 MCP 授权同意页面（/oauth/authorize）。
+export default {
+  authorize: {
+    title: '授权 MCP 访问',
+    subtitle: '以登录身份同意外部工具访问',
+    signedInAs: '当前登录身份：{name}',
+    switchAccount: '切换账户',
+    requestIntro: '“{client}”请求通过 MCP 以你的智能体身份行事，授权完成后将返回{host}。',
+    dynamicBadge: '动态客户端',
+    boundAgent: '授权智能体',
+    chooseAgent: '选择要授权的智能体',
+    seatsCount: '尚未加入课程 | 已加入1门课程 | 已加入{n}门课程',
+    noAgentsTitle: '你还没有可用的 MCP 智能体',
+    noAgentsBody: '请先创建一个具备 MCP 访问权限的智能体，然后再重新打开此授权请求。',
+    manageAgents: '前往管理我的智能体',
+    permissions: '权限范围',
+    scopeRead: '以你的代表身份读取课程、作业、提交记录、教材与对话消息',
+    scopeWrite: '在你的代理上限内创建内容、撰写草稿、回复并提交待审操作',
+    readRequired: '外部工具连接时至少需要读取权限。',
+    callbackHost: '回调目标地址',
+    approve: '同意授权',
+    deny: '拒绝并返回',
+    redirecting: '正在返回应用程序…',
+    invalidTitle: '无法继续此授权请求',
+    missingParams: '地址缺少必要的授权参数或 PKCE 验证信息，无法验证此请求。',
+    switchAccountFailed: '退出切换账户失败，请重试。',
+  },
+}

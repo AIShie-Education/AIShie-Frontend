@@ -74,6 +74,7 @@ describe('the language menus', () => {
       'components/sidebar/AccountMenu.vue',
       'views/auth/ChangePasswordView.vue',
       'views/auth/LoginView.vue',
+      'views/auth/OAuthAuthorizeView.vue',
       'views/auth/WelcomeView.vue',
       'views/join/JoinView.vue',
     ])

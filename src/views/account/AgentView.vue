@@ -19,8 +19,8 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
-import { ApiError, read } from '@/api/http'
-import type { AgentToken } from '@/api/types'
+import { ApiError, read, type ToolOut } from '@/api/http'
+import type { AgentToken, OAuthClientSecret } from '@/api/types'
 import { useAsync } from '@/composables/useAsync'
 import { usePolling } from '@/composables/usePolling'
 import { useWrite } from '@/composables/useWrite'
@@ -35,6 +35,9 @@ import PageHeader from '@/components/PageHeader.vue'
 import PresenceText from '@/components/PresenceText.vue'
 import TimeText from '@/components/TimeText.vue'
 import AgentIssueTokenDialog from './components/agents/AgentIssueTokenDialog.vue'
+import AgentOAuthClientDialog from './components/agents/AgentOAuthClientDialog.vue'
+import AgentOAuthClientsCard from './components/agents/AgentOAuthClientsCard.vue'
+import AgentOAuthSecretDialog from './components/agents/AgentOAuthSecretDialog.vue'
 import AgentSeatsCard from './components/agents/AgentSeatsCard.vue'
 import AgentTokenRevealDialog from './components/agents/AgentTokenRevealDialog.vue'
 import AgentTokensCard from './components/agents/AgentTokensCard.vue'
@@ -70,15 +73,34 @@ const creds = useAsync(
       : Promise.resolve([]),
   { immediate: false, keepData: true },
 )
-watch([id, withTokens], () => void (withTokens.value ? creds.reload() : (creds.data.value = undefined)), {
-  immediate: true,
-})
+const oauth = useAsync<ToolOut<'oauth_client.list'>>(
+  () =>
+    withTokens.value
+      ? read('oauth_client.list', { agent_id: id.value })
+      : Promise.resolve({ clients: null, grants: null }),
+  { immediate: false, keepData: true },
+)
+watch(
+  [id, withTokens],
+  () => {
+    if (withTokens.value) {
+      void creds.reload()
+      void oauth.reload()
+    } else {
+      creds.data.value = undefined
+      oauth.data.value = undefined
+    }
+  },
+  { immediate: true },
+)
 
 const standing = computed(() => (agent.value ? agentStanding(agent.value) : 'active'))
 const suspended = computed(() => standing.value !== 'active')
 const progress = computed(() =>
   setupProgress({
     credentials: creds.data.value,
+    oauthClients: oauth.data.value?.clients,
+    oauthGrants: oauth.data.value?.grants,
     lastSeenAt: agent.value?.last_seen_at,
     seats: agent.value?.seats,
     requests: agent.value?.requests,
@@ -87,7 +109,10 @@ const progress = computed(() =>
 
 function reloadAll() {
   void state.reload()
-  if (withTokens.value) void creds.reload()
+  if (withTokens.value) {
+    void creds.reload()
+    void oauth.reload()
+  }
 }
 
 // --- Waiting for the first connection -------------------------------------------------
@@ -163,6 +188,29 @@ function forgetSecret() {
 }
 function revokeIssued(credentialId: string) {
   void tokensCard.value?.revokeById(credentialId, issued.value?.token_prefix)
+}
+
+// --- OAuth 2.1 clients & authorized grants ---------------------------------------------
+const oauthCreateOpen = ref(false)
+const oauthSecretOpen = ref(false)
+const oauthSecretKind = ref<'create' | 'rotate'>('create')
+const oauthSecret = ref<OAuthClientSecret | null>(null)
+
+function onOAuthCreated(out: OAuthClientSecret) {
+  oauthSecretKind.value = 'create'
+  oauthSecret.value = out
+  oauthSecretOpen.value = true
+  void oauth.reload()
+}
+
+function onOAuthRotated(out: OAuthClientSecret) {
+  oauthSecretKind.value = 'rotate'
+  oauthSecret.value = out
+  oauthSecretOpen.value = true
+}
+
+function forgetOAuthSecret() {
+  if (oauthSecret.value) oauthSecret.value = { ...oauthSecret.value, client_secret: undefined }
 }
 
 // --- Courses ---------------------------------------------------------------------------
@@ -308,6 +356,21 @@ function onBrought() {
           @issue="issueOpen = true"
         />
 
+        <AgentOAuthClientsCard
+          v-if="withTokens"
+          :actor-id="agent.actor_id"
+          :name="agent.display_name"
+          :suspended="suspended"
+          :result="oauth.data.value"
+          :loading="oauth.loading.value"
+          :error="oauth.error.value"
+          class="agent-view__section"
+          @changed="reloadAll"
+          @retry="oauth.reload"
+          @create="oauthCreateOpen = true"
+          @rotated="onOAuthRotated"
+        />
+
         <RenameAgentDialog
           v-model="renaming"
           :actor-id="agent.actor_id"
@@ -328,6 +391,20 @@ function onBrought() {
             :name="agent.display_name"
             @revoke="revokeIssued"
             @closed="forgetSecret"
+          />
+          <AgentOAuthClientDialog
+            v-model="oauthCreateOpen"
+            :actor-id="agent.actor_id"
+            :name="agent.display_name"
+            :suspended="suspended"
+            @created="onOAuthCreated"
+          />
+          <AgentOAuthSecretDialog
+            v-model="oauthSecretOpen"
+            :result="oauthSecret"
+            :kind="oauthSecretKind"
+            :name="agent.display_name"
+            @closed="forgetOAuthSecret"
           />
         </template>
         <BringIntoCourseDialog v-model="bringOpen" :agent="agent" @done="onBrought" />

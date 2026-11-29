@@ -754,6 +754,81 @@ export async function authMethods(): Promise<AuthMethods> {
 }
 
 // ---------------------------------------------------------------------------
+// OAuth 2.1 authorization (GET / POST /v1/oauth/authorize)
+// ---------------------------------------------------------------------------
+
+/** Query parameters accepted by Core's OAuth 2.1 authorization inspect/decision endpoints. */
+export interface OAuthAuthorizeQuery {
+  response_type: string
+  client_id: string
+  redirect_uri: string
+  code_challenge: string
+  code_challenge_method: string
+  scope?: string
+  state?: string
+  resource?: string
+}
+
+export interface OAuthAuthorizeClientInfo {
+  client_id: string
+  label: string
+  dynamic: boolean
+  redirect_host: string
+}
+
+export interface OAuthAuthorizeAgentInfo {
+  actor_id: string
+  display_name: string
+  seats: number
+}
+
+export interface OAuthAuthorizePreview {
+  client: OAuthAuthorizeClientInfo
+  bound_agent?: OAuthAuthorizeAgentInfo
+  eligible_agents: OAuthAuthorizeAgentInfo[]
+  allowed_scopes: string[]
+  requested_scopes: string[]
+}
+
+export interface OAuthAuthorizeDecisionIn extends OAuthAuthorizeQuery {
+  approve: boolean
+  agent_id?: string
+  scopes?: string[]
+}
+
+/** Validates an incoming OAuth 2.1 authorization request and lists eligible MCP agents. */
+export async function oauthAuthorizePreview(
+  params: OAuthAuthorizeQuery,
+  opts: ReadOptions = {},
+): Promise<OAuthAuthorizePreview> {
+  const raw = await sendWithRetry('GET', '/v1/oauth/authorize' + queryString({ ...params }), {
+    signal: opts.signal,
+  })
+  if (raw.status !== 200 || !raw.body?.client) throw errorFrom(raw)
+  return raw.body as OAuthAuthorizePreview
+}
+
+/** Submits the signed-in person's approve or deny decision and returns the validated redirect target. */
+export async function oauthAuthorizeDecision(input: OAuthAuthorizeDecisionIn): Promise<{ redirect_to: string }> {
+  const body: Record<string, unknown> = {
+    approve: input.approve,
+    response_type: input.response_type,
+    client_id: input.client_id,
+    redirect_uri: input.redirect_uri,
+    code_challenge: input.code_challenge,
+    code_challenge_method: input.code_challenge_method,
+  }
+  if (input.scope !== undefined) body.scope = input.scope
+  if (input.state !== undefined) body.state = input.state
+  if (input.resource !== undefined) body.resource = input.resource
+  if (input.agent_id !== undefined) body.agent_id = input.agent_id
+  if (input.scopes !== undefined) body.scopes = input.scopes
+  const raw = await send('POST', '/v1/oauth/authorize', { body })
+  if (raw.status !== 200 || typeof raw.body?.redirect_to !== 'string') throw errorFrom(raw)
+  return { redirect_to: raw.body.redirect_to }
+}
+
+// ---------------------------------------------------------------------------
 // Assertions, for the agent runtime (runtime.ts)
 // ---------------------------------------------------------------------------
 

@@ -15,6 +15,8 @@ import {
   type AgentSummary,
   type AutonomyLevel,
   type Membership,
+  type OAuthClient,
+  type OAuthGrant,
   type Perm,
   type PermLevels,
 } from '@/api/types'
@@ -232,14 +234,18 @@ export interface SetupProgress {
  */
 export function setupProgress(input: {
   credentials: readonly AgentCredential[] | null | undefined
+  oauthClients?: readonly OAuthClient[] | null | undefined
+  oauthGrants?: readonly OAuthGrant[] | null | undefined
   lastSeenAt: string | null | undefined
   seats: readonly unknown[] | null | undefined
   requests: readonly unknown[] | null | undefined
   now?: number
 }): SetupProgress {
-  const liveToken = (input.credentials ?? []).some(
-    (c) => c.kind === 'api_token' && credentialState(c, input.now) === 'active',
-  )
+  const now = input.now ?? Date.now()
+  const liveToken =
+    (input.credentials ?? []).some((c) => c.kind === 'api_token' && credentialState(c, input.now) === 'active') ||
+    (input.oauthClients ?? []).some((c) => !c.revoked_at) ||
+    (input.oauthGrants ?? []).some((g) => !g.revoked_at && Date.parse(g.expires_at) > now)
   const seen = !!input.lastSeenAt
   return {
     token: liveToken ? 'done' : 'todo',
