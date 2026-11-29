@@ -165,6 +165,7 @@ test.describe('the activity bar and the side bar', () => {
       'Permission presets',
       'Sign-in',
       ...(process.env.E2E_RUNTIME_URL ? ['AI and documents'] : []),
+      'Document transcription',
       'Export conversations',
     ])
     await bar.getByRole('link', { name: 'People & agents' }).click()

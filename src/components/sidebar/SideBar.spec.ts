@@ -155,6 +155,7 @@ async function mountAs(
       { path: '/admin/presets', name: 'admin-presets', component: View },
       { path: '/admin/sign-in', name: 'admin-sso', component: View },
       { path: '/admin/runtime', name: 'admin-runtime', component: View },
+      { path: '/admin/documents', name: 'admin-documents', component: View },
       { path: '/admin/conversation-exports', name: 'admin-export', component: View },
     ],
   })
@@ -563,6 +564,7 @@ describe('the administration view', () => {
       'Departments',
       'Permission presets',
       'Sign-in',
+      'Document transcription',
       'Export conversations',
     ])
     expect(body.findAll('.side-item.is-active').map((a) => a.text())).toEqual(['People & agents'])
@@ -581,6 +583,7 @@ describe('the administration view', () => {
         'Permission presets',
         'Sign-in',
         'AI and documents',
+        'Document transcription',
         'Export conversations',
       ])
       expect(body.findAll('.side-item.is-active').map((a) => a.text())).toEqual(['AI and documents'])

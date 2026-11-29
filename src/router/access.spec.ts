@@ -43,6 +43,7 @@ describe('who opens which administration page', () => {
       ['admin-presets', {}],
       ['admin-sso', {}],
       ['admin-runtime', {}],
+      ['admin-documents', {}],
     ] as const) {
       expect(opens(name, params), name).toEqual({ platform: true, department: false, student: false })
     }

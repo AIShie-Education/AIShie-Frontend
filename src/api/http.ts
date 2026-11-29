@@ -363,6 +363,7 @@ export type ToolIn<N extends ToolName> = ToolMap[N]['in']
 export type ToolOut<N extends ToolName> = ToolMap[N]['out']
 export type ReadTool = { [N in ToolName]: ToolMap[N]['kind'] extends 'read' ? N : never }[ToolName]
 export type WriteTool = { [N in ToolName]: ToolMap[N]['kind'] extends 'write' ? N : never }[ToolName]
+export type EphemeralTool = { [N in ToolName]: ToolMap[N]['kind'] extends 'ephemeral' ? N : never }[ToolName]
 
 /** Arguments for a tool, without the idempotency key: this client adds it. */
 export type Args<N extends ToolName> = ToolIn<N>
@@ -450,6 +451,22 @@ export async function write<N extends WriteTool>(
     return { status: 'proposed', actionId: b.action_id, reviewState: b.review_state ?? 'none', replayed }
   }
   throw errorFrom(raw)
+}
+
+/** Calls an ephemeral tool (POST without idempotency key or action log). */
+export async function ephemeral<N extends EphemeralTool>(
+  name: N,
+  args: ToolIn<N>,
+  opts: ReadOptions = {},
+): Promise<ToolOut<N>> {
+  const { path, rest } = buildRequest(name, args as unknown as Record<string, unknown>)
+  const raw = await sendWithRetry('POST', path, {
+    body: rest,
+    signal: opts.signal,
+    timeoutMs: opts.timeoutMs,
+  })
+  if (raw.status !== 200 || !raw.body || raw.body.status !== 'executed') throw errorFrom(raw)
+  return raw.body.result as ToolOut<N>
 }
 
 // ---------------------------------------------------------------------------

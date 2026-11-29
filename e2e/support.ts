@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 export interface DemoActor {
   actor_id: string
@@ -72,12 +72,54 @@ export function demo(): Demo {
   return JSON.parse(readFileSync(resolve(here, '.demo.json'), 'utf8'))
 }
 
+const sessionCookieCache = new Map<string, string>()
+const contextSessionKeys = new WeakMap<BrowserContext, Set<string>>()
+
+function recordContextSessionKey(ctx: BrowserContext, key: string) {
+  let set = contextSessionKeys.get(ctx)
+  if (!set) {
+    set = new Set<string>()
+    contextSessionKeys.set(ctx, set)
+  }
+  set.add(key)
+}
+
+function clearContextSessions(ctx: BrowserContext) {
+  const keys = contextSessionKeys.get(ctx)
+  if (!keys) return
+  for (const k of keys) sessionCookieCache.delete(k)
+  keys.clear()
+}
+
+function coreOriginUrl(): string {
+  const base = process.env.E2E_CORE_URL || 'http://localhost:8080'
+  return base.replace(/\/+$/, '')
+}
+
+async function fetchSessionCookie(email: string, password: string): Promise<string | null> {
+  const res = await fetch(`${coreOriginUrl()}/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (!res.ok) return null
+  const body = (await res.json().catch(() => null)) as { password_change_required?: boolean } | null
+  if (body?.password_change_required) return null
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []
+  for (const raw of setCookies) {
+    const m = raw.match(/(?:^|;\s*)ais_session=([^;]+)/)
+    if (m?.[1]) return m[1]
+  }
+  const fallback = res.headers.get('set-cookie')?.match(/(?:^|;\s*)ais_session=([^;]+)/)
+  return fallback?.[1] ?? null
+}
+
 /**
  * Signs in through the sign-in form, as a person does, with their email and
- * the run's password (E2E_PASSWORD). Only people sign in to the app: an
- * agent is seen through Core, with its token (call).
+ * the run's password (E2E_PASSWORD). Used directly by auth UI tests and as a
+ * fallback when cookie login cannot apply.
  */
-export async function signIn(
+export async function signInViaForm(
   page: Page,
   who: Pick<DemoActor, 'email' | 'display_name'>,
   password = process.env.E2E_PASSWORD!,
@@ -95,6 +137,64 @@ export async function signIn(
   await page.fill('input[name=password]', password)
   await page.click('button[type=submit]')
   await expect(page).not.toHaveURL(/\/login/)
+}
+
+/**
+ * Signs in quickly using a cached `ais_session` cookie (minted once per
+ * worker via `/v1/auth/login`) before landing on `/` so tests do not repeat
+ * full UI login + Argon2id hashing on every test case.
+ */
+export async function signIn(
+  page: Page,
+  who: Pick<DemoActor, 'email' | 'display_name'>,
+  password = process.env.E2E_PASSWORD!,
+) {
+  if (!who.email)
+    throw new Error(`${who.display_name} has no email to sign in with (an agent never signs in to the app)`)
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('aishie.locale', 'en')
+    } catch {}
+  })
+  const cacheKey = `${who.email}\0${password}`
+  let cookie = sessionCookieCache.get(cacheKey) ?? null
+  if (!cookie) {
+    cookie = await fetchSessionCookie(who.email, password)
+    if (cookie) sessionCookieCache.set(cacheKey, cookie)
+  }
+  if (!cookie) {
+    await signInViaForm(page, who, password)
+    return
+  }
+  const settled = page
+    .locator(
+      '#account-button, .app-header__menu, input[name=new_password], input[name=login]:visible, button.login__use-password:visible',
+    )
+    .first()
+  await page.context().addCookies([
+    { name: 'ais_session', value: cookie, domain: 'localhost', path: '/' },
+    { name: 'ais_session', value: cookie, domain: '127.0.0.1', path: '/' },
+  ])
+  recordContextSessionKey(page.context(), cacheKey)
+  await page.goto('/')
+  await expect(settled).toBeVisible()
+  if (/\/login/.test(page.url())) {
+    sessionCookieCache.delete(cacheKey)
+    await page.context().clearCookies()
+    const fresh = await fetchSessionCookie(who.email, password)
+    if (!fresh) {
+      await signInViaForm(page, who, password)
+      return
+    }
+    sessionCookieCache.set(cacheKey, fresh)
+    await page.context().addCookies([
+      { name: 'ais_session', value: fresh, domain: 'localhost', path: '/' },
+      { name: 'ais_session', value: fresh, domain: '127.0.0.1', path: '/' },
+    ])
+    await page.goto('/')
+  }
+  await expect(page).not.toHaveURL(/\/login/)
+  await expect(page.locator('#account-button, .app-header__menu, input[name=new_password]').first()).toBeVisible()
 }
 
 /**
@@ -333,9 +433,35 @@ export async function expectSignedInAs(page: Page, name: string) {
 
 /** Signs out, from the account's menu. */
 export async function signOut(page: Page) {
+  clearContextSessions(page.context())
   const menu = await openAccountMenu(page)
   await menu.getByRole('menuitem', { name: /^(Sign out|登出|退出登录)$/ }).click()
   await expect(page).toHaveURL(/\/login/)
+}
+
+/**
+ * Waits deterministically for skeletons/loading masks to clear, web fonts to
+ * finish loading, and two animation frames to settle layout without fixed
+ * sleeps or fragile networkidle checks.
+ */
+export async function waitForScreenReady(page: Page) {
+  await page.waitForFunction(() => {
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      const cs = getComputedStyle(el)
+      return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'
+    }
+    for (const sel of ['.el-skeleton', '.el-loading-mask', '.el-button.is-loading']) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (visible(el)) return false
+      }
+    }
+    return true
+  })
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
 }
 
 /** Chooses the language the app is read in, from the account's menu. */
@@ -517,13 +643,29 @@ export async function hostOnRuntime(agentId: string): Promise<string> {
 
 // --- Real AR chat and its deterministic CI model -----------------------------------------
 
+const arAssertionCache = new Map<string, { token: string; expiresAt: number }>()
+
+function assertionExpMs(jwt: string): number {
+  try {
+    const parts = jwt.split('.')
+    if (parts.length < 2) return Date.now() + 4 * 60_000
+    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8')) as { exp?: number }
+    if (typeof payload.exp === 'number') return payload.exp * 1000
+  } catch {}
+  return Date.now() + 4 * 60_000
+}
+
 async function arAssertion(who: Pick<DemoActor, 'token'>): Promise<string> {
   const base = process.env.E2E_RUNTIME_URL
   const audience = process.env.E2E_RUNTIME_AUDIENCE
   if (!base || !audience) throw new Error('real AR chat requires scripts/ci-runtime.sh start')
+  const key = `${audience}\0${who.token}`
+  const cached = arAssertionCache.get(key)
+  if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token
   const reply = await call(who.token, 'POST', '/v1/auth/assertion', { audience })
   const assertion = (reply.body as { assertion?: unknown }).assertion
   if (reply.status !== 200 || typeof assertion !== 'string') throw new Error('Core did not issue the AR assertion')
+  arAssertionCache.set(key, { token: assertion, expiresAt: assertionExpMs(assertion) })
   return assertion
 }
 

@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test'
-import { chatButton, chooseLanguage, courseTab, coursePath, demo, expectNothingAtRightEdge, signIn } from './support'
+import { chatButton, chooseLanguage, courseTab, coursePath, demo, expectNothingAtRightEdge, signIn, waitForScreenReady } from './support'
 
 /**
  * What scrolls sideways that should not: the page itself, or the app's main
@@ -182,7 +182,7 @@ test.describe('at phone width', () => {
     ] as const) {
       await page.goto(coursePath(path))
       await expect(page.locator('.page-header').first()).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await waitForScreenReady(page)
       await expectFits(page, what)
     }
   })

@@ -66,6 +66,7 @@ function close() {
     v-model="open"
     :title="title"
     width="600px"
+    modal-class="oauth-secret-dialog"
     :close-on-click-modal="false"
     :before-close="beforeClose"
     destroy-on-close

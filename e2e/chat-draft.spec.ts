@@ -145,7 +145,7 @@ test.describe.serial('an AR answer in the making', () => {
   test('shows the real runner’s working steps before the deterministic answer takes their place', async ({ page }) => {
     const text =
       '華氏等於攝氏乘以 9/5，再加 32：\n\n```python\ndef c_to_f(c):\n    return c * 9 / 5 + 32\n```\n\n所以 **100°C** 就是'
-    modelRules([{ match: QUESTION, answer: `${text} 212°F。`, delayMs: 3_000 }])
+    modelRules([{ match: QUESTION, answer: `${text} 212°F。`, delayMs: 6_000 }])
     const panel = await ask(page, TUTOR, QUESTION)
     const draft = panel.locator('.chat-pane__draft .chat-draft')
 
@@ -172,7 +172,7 @@ test.describe.serial('an AR answer in the making', () => {
 
   test('shows only AR steps while its answer awaits confirmation, then an AR pending answer', async ({ page }) => {
     await answersAt('confirm_required')
-    modelRules([{ match: HIDDEN_QUESTION, answer: HIDDEN_ANSWER, delayMs: 3_000 }])
+    modelRules([{ match: HIDDEN_QUESTION, answer: HIDDEN_ANSWER, delayMs: 6_000 }])
     const panel = await ask(page, TUTOR, HIDDEN_QUESTION)
     const draft = panel.locator('.chat-pane__draft .chat-draft')
 

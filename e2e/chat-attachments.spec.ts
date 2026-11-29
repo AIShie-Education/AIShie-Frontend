@@ -63,22 +63,30 @@ function done(r: { status: number; body: CoreReply }, what: string) {
 /** Reads this run's AR conversation, never a Core conversation with the same title. */
 async function tutorReads(): Promise<ARMessage[]> {
   const d = demo()
-  const conv = (await arList(d.actors.yuki, d.course.id)).find((c) => c.title === TITLE)
-  expect(conv, `AR conversation ${TITLE}`).toBeTruthy()
-  w.conversationId = conv!.id
-  return (await arMessages(d.actors.yuki, d.course.id, conv!.id)).messages
+  if (!w.conversationId) {
+    const conv = (await arList(d.actors.yuki, d.course.id)).find((c) => c.title === TITLE)
+    expect(conv, `AR conversation ${TITLE}`).toBeTruthy()
+    w.conversationId = conv!.id
+  }
+  return (await arMessages(d.actors.yuki, d.course.id, w.conversationId)).messages
 }
 
 /** The deterministic provider has already answered; this only waits for AR's stored message. */
 async function tutorAnswers(body: string) {
-  await expect.poll(async () => (await tutorReads()).some((m) => m.role === 'assistant' && m.body === body)).toBe(true)
+  await expect
+    .poll(async () => (await tutorReads()).some((m) => m.role === 'assistant' && m.body === body), {
+      intervals: [250, 500, 1000],
+    })
+    .toBe(true)
 }
 
 /** The conversation is answered in AR; there is no Core unread flag to consult. */
 async function yukiHasReadIt() {
   const d = demo()
   await expect
-    .poll(async () => (await arList(d.actors.yuki, d.course.id)).find((c) => c.title === TITLE)?.state)
+    .poll(async () => (await arList(d.actors.yuki, d.course.id)).find((c) => c.title === TITLE)?.state, {
+      intervals: [500, 1000],
+    })
     .toBe('answered')
 }
 
@@ -170,7 +178,7 @@ async function attachWithPaperclip(page: Page, panel: Locator, files: FileSpec[]
     for (const { file, watched } of watches) {
       const chip = panel.locator('.chat-chip').filter({ hasText: file.name })
       for (let attempt = 0; ; attempt++) {
-        await expect(chip).toHaveClass(/is-(?:done|failed)/)
+        await expect(chip).toHaveClass(/is-(?:done|failed)/, { timeout: 25_000 })
         if (!(await chip.evaluate((el) => el.classList.contains('is-failed')))) break
         // Other AR traffic can consume a newly issued token too. A bounded
         // retry follows each fresh Retry-After rather than assuming one wait is enough.
@@ -204,11 +212,15 @@ async function pastePicture(box: Locator, name: string) {
   }, name)
 }
 
-/** Raw attachment posts to AR. */
+/** Distinct attachment upload posts to AR (deduplicating 429 retries with the same Idempotency-Key). */
 function attachmentPosts(page: Page): string[] {
   const posts: string[] = []
+  const seenKeys = new Set<string>()
   page.on('request', (r) => {
     if (r.method() === 'POST' && /\/runtime\/api\/v1\/courses\/[^/]+\/attachments$/.test(new URL(r.url()).pathname)) {
+      const key = r.headers()['idempotency-key']
+      if (key && seenKeys.has(key)) return
+      if (key) seenKeys.add(key)
       posts.push(r.url())
     }
   })
@@ -399,9 +411,11 @@ test.describe.serial('files in the chat', () => {
     await signIn(page, demo().actors.yuki)
     // AR's fixed text ceiling is 32 KiB; no server response is needed to refuse more.
     // One small upload is held on its way until the test lets it go.
+    let held = false
     let release: (() => void) | null = null
     await page.route(/\/runtime\/api\/v1\/courses\/[^/]+\/attachments\?/, async (route) => {
-      if (route.request().method() === 'POST' && route.request().headers()['content-type'] === 'text/csv') {
+      if (!held && route.request().method() === 'POST' && route.request().headers()['content-type'] === 'text/csv') {
+        held = true
         await new Promise<void>((r) => (release = r))
       }
       return route.continue()
@@ -449,7 +463,7 @@ test.describe.serial('files in the chat', () => {
     ;(release as (() => void) | null)?.()
     try {
       for (let attempt = 0; ; attempt++) {
-        await expect(small).toHaveClass(/is-(?:done|failed)/)
+        await expect(small).toHaveClass(/is-(?:done|failed)/, { timeout: 25_000 })
         if (!(await small.evaluate((el) => el.classList.contains('is-failed')))) break
         expect(attempt, 'small.csv was still refused after advertised retries').toBeLessThan(4)
         await retryAR429(small.getByRole('button', { name: 'Upload “small.csv” again' }), smallWatch)

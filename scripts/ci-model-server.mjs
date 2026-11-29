@@ -61,9 +61,37 @@ function nextTool(body, rule) {
   return toolCall(read.tool, read.arguments)
 }
 
+function defaultAnswer(body, rule) {
+  if (rule?.answer) return rule.answer
+  const last = userText(body)
+  if (last.includes('Reply with the word OK')) return 'OK'
+  if (last.includes('The attached PDF contains pages')) return '## 第 1 頁\n\nE2E transcribed PDF content.'
+  return 'E2E answer.'
+}
+
 function send(res, body, rule) {
-  const answer = rule?.answer ?? 'E2E answer.'
+  const answer = defaultAnswer(body, rule)
   const call = nextTool(body, rule)
+  if (!body.stream) {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(
+      JSON.stringify({
+        id: 'chatcmpl-e2e',
+        object: 'chat.completion',
+        created: 1,
+        model: body.model || 'e2e-model',
+        choices: [
+          {
+            index: 0,
+            message: call ? { role: 'assistant', content: null, tool_calls: [call] } : { role: 'assistant', content: answer },
+            finish_reason: call ? 'tool_calls' : 'stop',
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      }),
+    )
+    return
+  }
   const base = { id: 'chatcmpl-e2e', object: 'chat.completion.chunk', created: 1, model: 'e2e-model' }
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' })
   const delta = call
@@ -112,4 +140,5 @@ server.listen(port, '127.0.0.1', () => {
   // The port is not sensitive; no request or credential is ever printed.
   console.log(`deterministic model listening on ${port}`)
 })
+process.on('SIGHUP', () => undefined)
 for (const signal of ['SIGTERM', 'SIGINT']) signal && process.on(signal, () => server.close(() => process.exit(0)))
