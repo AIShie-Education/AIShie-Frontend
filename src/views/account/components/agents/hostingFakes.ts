@@ -284,6 +284,7 @@ export class Servers {
       return executed({ ok: true })
     })
     this.on('GET', /^\/v1\/me\/agents\/([^/]+)\/credentials$/, () => executed({ credentials: [] }))
+    this.on('GET', /^\/v1\/agents\/([^/]+)\/oauth-clients$/, () => executed({ clients: [], grants: [] }))
     this.on('GET', /^\/runtime\/api\/v1\/models$/, () =>
       json(200, { own_key: { offered: true, providers: OFFERS }, school_key: { offered: false, offers: [] } }),
     )
@@ -358,4 +359,5 @@ export const CORE = {
   issue: /^\/v1\/me\/agents\/[^/]+\/tokens$/,
   revoke: /^\/v1\/me\/agents\/[^/]+\/credentials\/[^/]+\/revoke$/,
   credentials: /^\/v1\/me\/agents\/[^/]+\/credentials$/,
+  oauthClients: /^\/v1\/agents\/[^/]+\/oauth-clients$/,
 }

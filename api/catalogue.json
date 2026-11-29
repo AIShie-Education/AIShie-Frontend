@@ -17372,7 +17372,7 @@
       "path": "/v1/me/memory/entries"
     },
     {
-      "description": "Create an OAuth Client Credentials client for one of your Agent actors, or any agent as a platform administrator. The generated client secret is returned once and only its SHA-256 hash is kept. scopes is a subset of mcp.read and mcp.write, default mcp.read. This is not anonymous dynamic client registration and opens no human consent flow.",
+      "description": "Create an OAuth client for one of your Agent actors, or any agent as a platform administrator. With redirect_uris, the client uses OAuth 2.1 authorization_code (PKCE S256) and rotating refresh_token; without redirect_uris, it uses client_credentials. Confidential clients show the generated secret once and keep only its SHA-256 hash.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -17381,8 +17381,22 @@
             "type": "string"
           },
           "label": {
-            "description": "what this machine client is for, at most 200 characters",
+            "description": "what this client is for, at most 200 characters",
             "type": "string"
+          },
+          "public": {
+            "description": "create a PKCE public client without a client_secret; requires redirect_uris",
+            "type": "boolean"
+          },
+          "redirect_uris": {
+            "description": "optional HTTPS or loopback HTTP OAuth 2.1 callback URLs; adding one enables authorization_code and refresh_token",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "scopes": {
             "description": "a subset of mcp.read and mcp.write; default [mcp.read]",
@@ -17428,8 +17442,26 @@
                   "string"
                 ]
               },
+              "grant_types": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
               "label": {
                 "type": "string"
+              },
+              "redirect_uris": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
               },
               "revoked_at": {
                 "type": [
@@ -17451,6 +17483,9 @@
                   "null",
                   "array"
                 ]
+              },
+              "token_endpoint_auth_method": {
+                "type": "string"
               }
             },
             "required": [
@@ -17458,12 +17493,15 @@
               "agent_actor_id",
               "label",
               "scopes",
+              "redirect_uris",
+              "grant_types",
+              "token_endpoint_auth_method",
               "created_at"
             ],
             "type": "object"
           },
           "client_secret": {
-            "description": "the generated secret, shown only by this successful create or rotation; a replay omits it",
+            "description": "the generated secret, shown only by this successful create or rotation (omitted for public clients or replays)",
             "type": "string"
           }
         },
@@ -17475,7 +17513,7 @@
       "path": "/v1/agents/{agent_id}/oauth-clients"
     },
     {
-      "description": "An Agent actor's OAuth clients, newest first, with their labels, scopes and rotation/revocation timestamps. For its owner or a platform administrator. Neither secret nor access-token hashes are shown.",
+      "description": "An Agent actor's OAuth clients and authorized OAuth 2.1 grants, newest first, with their labels, scopes, redirect URIs and rotation/revocation timestamps. For its owner or a platform administrator.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -17517,8 +17555,26 @@
                     "string"
                   ]
                 },
+                "grant_types": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
                 "label": {
                   "type": "string"
+                },
+                "redirect_uris": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
                 },
                 "revoked_at": {
                   "type": [
@@ -17540,6 +17596,9 @@
                     "null",
                     "array"
                   ]
+                },
+                "token_endpoint_auth_method": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -17547,7 +17606,66 @@
                 "agent_actor_id",
                 "label",
                 "scopes",
+                "redirect_uris",
+                "grant_types",
+                "token_endpoint_auth_method",
                 "created_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "grants": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "client_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "client_label": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "dynamic": {
+                  "type": "boolean"
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "grant_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "revoked_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "scopes": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "grant_id",
+                "client_id",
+                "client_label",
+                "dynamic",
+                "scopes",
+                "created_at",
+                "expires_at"
               ],
               "type": "object"
             },
@@ -17558,14 +17676,15 @@
           }
         },
         "required": [
-          "clients"
+          "clients",
+          "grants"
         ],
         "type": "object"
       },
       "path": "/v1/agents/{agent_id}/oauth-clients"
     },
     {
-      "description": "Revoke an OAuth client: its secret and every outstanding access token stop working in the same transaction. For the agent's owner or a platform administrator.",
+      "description": "Revoke an OAuth client or an authorized OAuth 2.1 grant (by client_id or grant_id): every secret, authorization code, refresh token and access token stops working in the same transaction.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -17574,6 +17693,7 @@
             "type": "string"
           },
           "client_id": {
+            "description": "the client_id or grant_id to act on",
             "format": "uuid",
             "type": "string"
           }
@@ -17602,7 +17722,7 @@
       "path": "/v1/agents/{agent_id}/oauth-clients/{client_id}/revoke"
     },
     {
-      "description": "Rotate an OAuth client's secret: the old secret and every outstanding access token of that client stop working in the same transaction. The new secret is returned once and only its hash is kept. For the agent's owner or a platform administrator.",
+      "description": "Rotate a confidential OAuth client's secret: the old secret and every outstanding code, refresh token and access token of that client stop working in the same transaction. The new secret is returned once.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -17611,6 +17731,7 @@
             "type": "string"
           },
           "client_id": {
+            "description": "the client_id or grant_id to act on",
             "format": "uuid",
             "type": "string"
           }
@@ -17648,8 +17769,26 @@
                   "string"
                 ]
               },
+              "grant_types": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
               "label": {
                 "type": "string"
+              },
+              "redirect_uris": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
               },
               "revoked_at": {
                 "type": [
@@ -17671,6 +17810,9 @@
                   "null",
                   "array"
                 ]
+              },
+              "token_endpoint_auth_method": {
+                "type": "string"
               }
             },
             "required": [
@@ -17678,12 +17820,15 @@
               "agent_actor_id",
               "label",
               "scopes",
+              "redirect_uris",
+              "grant_types",
+              "token_endpoint_auth_method",
               "created_at"
             ],
             "type": "object"
           },
           "client_secret": {
-            "description": "the generated secret, shown only by this successful create or rotation; a replay omits it",
+            "description": "the generated secret, shown only by this successful create or rotation (omitted for public clients or replays)",
             "type": "string"
           }
         },

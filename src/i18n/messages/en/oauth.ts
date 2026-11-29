@@ -1,0 +1,28 @@
+// Browser consent page (/oauth/authorize) for OAuth 2.1 MCP authorization.
+export default {
+  authorize: {
+    title: 'Authorize MCP access',
+    subtitle: 'Signed-in consent for an external tool',
+    signedInAs: 'Signed in as {name}',
+    switchAccount: 'Use another account',
+    requestIntro: '{client} wants to act for one of your agents over MCP, and return you to {host}.',
+    dynamicBadge: 'Dynamic client',
+    boundAgent: 'Agent',
+    chooseAgent: 'Choose which agent to authorize',
+    seatsCount: 'Not in any course | In one course | In {n} courses',
+    noAgentsTitle: 'You have no active MCP agent',
+    noAgentsBody: 'Create an agent with MCP access first, then open this authorization request again.',
+    manageAgents: 'Manage my agents',
+    permissions: 'Permissions',
+    scopeRead: 'Read courses, assignments, submissions, materials and messages as your delegate',
+    scopeWrite: 'Create, draft, reply and submit proposals within your delegate limits',
+    readRequired: 'Read access is required whenever an MCP tool connects.',
+    callbackHost: 'Callback destination',
+    approve: 'Authorize',
+    deny: 'Cancel',
+    redirecting: 'Returning to the application…',
+    invalidTitle: 'This authorization request cannot proceed',
+    missingParams: 'Required authorization parameters or PKCE verification details are missing from this address.',
+    switchAccountFailed: 'Could not sign out cleanly. Try again.',
+  },
+}

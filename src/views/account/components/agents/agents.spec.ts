@@ -214,6 +214,50 @@ describe('setupProgress', () => {
       setupProgress({ credentials: [token()], lastSeenAt: '2026-05-31T23:59:00Z', seats: [{}], requests: [], now }),
     ).toEqual({ token: 'done', connected: 'done', course: 'done' })
   })
+  it('treats an active OAuth client or OAuth grant as connected credential readiness', () => {
+    const activeClient = {
+      client_id: '0192f3c1-0000-7000-8000-000000000001',
+      agent_actor_id: 'a1',
+      label: 'Gemini Web',
+      scopes: ['mcp.read'],
+      redirect_uris: ['https://gemini.google.com/oauth/callback'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'client_secret_post',
+      created_at: '2026-05-01T00:00:00Z',
+    }
+    expect(
+      setupProgress({
+        credentials: [],
+        oauthClients: [activeClient],
+        oauthGrants: [],
+        lastSeenAt: null,
+        seats: [],
+        requests: [],
+        now,
+      }).token,
+    ).toBe('done')
+    expect(
+      setupProgress({
+        credentials: [],
+        oauthClients: [{ ...activeClient, revoked_at: '2026-05-10T00:00:00Z' }],
+        oauthGrants: [
+          {
+            grant_id: '0192f3c1-0000-7000-8000-000000000002',
+            client_id: '0192f3c1-0000-7000-8000-000000000003',
+            client_label: 'Gemini CLI',
+            dynamic: true,
+            scopes: ['mcp.read'],
+            created_at: '2026-05-01T00:00:00Z',
+            expires_at: '2026-06-30T00:00:00Z',
+          },
+        ],
+        lastSeenAt: null,
+        seats: [],
+        requests: [],
+        now,
+      }).token,
+    ).toBe('done')
+  })
 })
 
 describe('siteChatState', () => {

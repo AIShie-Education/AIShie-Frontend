@@ -210,6 +210,9 @@ export type AgentSeat = ListItem<'agent.get', 'seats'>
 export type AgentRequest = ListItem<'agent.get', 'requests'>
 export type AgentCredential = ListItem<'agent.list_credentials', 'credentials'>
 export type AgentToken = ToolOut<'agent.issue_token'>
+export type OAuthClient = ListItem<'oauth_client.list', 'clients'>
+export type OAuthGrant = ListItem<'oauth_client.list', 'grants'>
+export type OAuthClientSecret = ToolOut<'oauth_client.create'>
 /** What member.add_delegate would seat an agent with, and the level the call would run at. */
 export type DelegateDefaults = ToolOut<'member.delegate_defaults'>
 /** The caller's seat in a course, as me.memberships reports it: perms are effective (after any delegate caps). */

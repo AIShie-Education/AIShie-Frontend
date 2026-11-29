@@ -48,6 +48,14 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'auth.change.title' },
   },
   {
+    // Browser consent screen for OAuth 2.1 MCP authorization requests.
+    // Not marked public: signed-out visitors go through /login?next=… first.
+    path: '/oauth/authorize',
+    name: 'oauth-authorize',
+    component: () => import('@/views/auth/OAuthAuthorizeView.vue'),
+    meta: { title: 'oauth.authorize.title' },
+  },
+  {
     // Where a course's invite link lands (course.join_link_create): anyone
     // with it joins the course as a student, signed in or registering here.
     path: '/join/:token',

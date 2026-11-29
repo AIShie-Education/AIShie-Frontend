@@ -7157,13 +7157,21 @@ export interface MemoryWriteOut {
   version: number
 }
 
-/** oauth_client.create (write): Create an OAuth Client Credentials client for one of your Agent actors, or any agent as a platform administrator. The generated client secret is returned once and only its SHA-256 hash is kept. scopes is a subset of mcp.read and mcp.write, default mcp.read. This is not anonymous dynamic client registration and opens no human consent flow. */
+/** oauth_client.create (write): Create an OAuth client for one of your Agent actors, or any agent as a platform administrator. With redirect_uris, the client uses OAuth 2.1 authorization_code (PKCE S256) and rotating refresh_token; without redirect_uris, it uses client_credentials. Confidential clients show the generated secret once and keep only its SHA-256 hash. */
 export interface OauthClientCreateIn {
   agent_id: string
   /**
-   * what this machine client is for, at most 200 characters
+   * what this client is for, at most 200 characters
    */
   label: string
+  /**
+   * create a PKCE public client without a client_secret; requires redirect_uris
+   */
+  public?: boolean
+  /**
+   * optional HTTPS or loopback HTTP OAuth 2.1 callback URLs; adding one enables authorization_code and refresh_token
+   */
+  redirect_uris?: null | string[]
   /**
    * a subset of mcp.read and mcp.write; default [mcp.read]
    */
@@ -7175,18 +7183,21 @@ export interface OauthClientCreateOut {
     client_id: string
     created_at: string
     created_by_actor_id?: null | string
+    grant_types: null | string[]
     label: string
+    redirect_uris: null | string[]
     revoked_at?: null | string
     rotated_at?: null | string
     scopes: null | string[]
+    token_endpoint_auth_method: string
   }
   /**
-   * the generated secret, shown only by this successful create or rotation; a replay omits it
+   * the generated secret, shown only by this successful create or rotation (omitted for public clients or replays)
    */
   client_secret?: string
 }
 
-/** oauth_client.list (read): An Agent actor's OAuth clients, newest first, with their labels, scopes and rotation/revocation timestamps. For its owner or a platform administrator. Neither secret nor access-token hashes are shown. */
+/** oauth_client.list (read): An Agent actor's OAuth clients and authorized OAuth 2.1 grants, newest first, with their labels, scopes, redirect URIs and rotation/revocation timestamps. For its owner or a platform administrator. */
 export interface OauthClientListIn {
   agent_id: string
 }
@@ -7198,25 +7209,46 @@ export interface OauthClientListOut {
         client_id: string
         created_at: string
         created_by_actor_id?: null | string
+        grant_types: null | string[]
         label: string
+        redirect_uris: null | string[]
         revoked_at?: null | string
         rotated_at?: null | string
+        scopes: null | string[]
+        token_endpoint_auth_method: string
+      }[]
+  grants:
+    | null
+    | {
+        client_id: string
+        client_label: string
+        created_at: string
+        dynamic: boolean
+        expires_at: string
+        grant_id: string
+        revoked_at?: null | string
         scopes: null | string[]
       }[]
 }
 
-/** oauth_client.revoke (write): Revoke an OAuth client: its secret and every outstanding access token stop working in the same transaction. For the agent's owner or a platform administrator. */
+/** oauth_client.revoke (write): Revoke an OAuth client or an authorized OAuth 2.1 grant (by client_id or grant_id): every secret, authorization code, refresh token and access token stops working in the same transaction. */
 export interface OauthClientRevokeIn {
   agent_id: string
+  /**
+   * the client_id or grant_id to act on
+   */
   client_id: string
 }
 export interface OauthClientRevokeOut {
   ok: boolean
 }
 
-/** oauth_client.rotate (write): Rotate an OAuth client's secret: the old secret and every outstanding access token of that client stop working in the same transaction. The new secret is returned once and only its hash is kept. For the agent's owner or a platform administrator. */
+/** oauth_client.rotate (write): Rotate a confidential OAuth client's secret: the old secret and every outstanding code, refresh token and access token of that client stop working in the same transaction. The new secret is returned once. */
 export interface OauthClientRotateIn {
   agent_id: string
+  /**
+   * the client_id or grant_id to act on
+   */
   client_id: string
 }
 export interface OauthClientRotateOut {
@@ -7225,13 +7257,16 @@ export interface OauthClientRotateOut {
     client_id: string
     created_at: string
     created_by_actor_id?: null | string
+    grant_types: null | string[]
     label: string
+    redirect_uris: null | string[]
     revoked_at?: null | string
     rotated_at?: null | string
     scopes: null | string[]
+    token_endpoint_auth_method: string
   }
   /**
-   * the generated secret, shown only by this successful create or rotation; a replay omits it
+   * the generated secret, shown only by this successful create or rotation (omitted for public clients or replays)
    */
   client_secret?: string
 }

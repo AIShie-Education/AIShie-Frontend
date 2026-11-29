@@ -1,0 +1,28 @@
+// 瀏覽器 OAuth 2.1 MCP 授權同意頁面（/oauth/authorize）。
+export default {
+  authorize: {
+    title: '授權 MCP 存取',
+    subtitle: '以登入身分同意外部工具存取',
+    signedInAs: '目前登入身分：{name}',
+    switchAccount: '切換帳戶',
+    requestIntro: '「{client}」要求透過 MCP 以你的代理身分行事，授權完成後會返回{host}。',
+    dynamicBadge: '動態用戶端',
+    boundAgent: '授權代理',
+    chooseAgent: '選擇要授權的代理',
+    seatsCount: '尚未加入課程 | 已加入1個課程 | 已加入{n}個課程',
+    noAgentsTitle: '你尚未建立可用的 MCP 代理',
+    noAgentsBody: '請先建立一個具 MCP 存取權限的代理，然後再重新開啟此授權請求。',
+    manageAgents: '前往管理我的代理',
+    permissions: '權限範圍',
+    scopeRead: '以你的代表身分讀取課程、作業、提交紀錄、教材與對話訊息',
+    scopeWrite: '在你的代理上限內建立內容、撰寫草稿、回覆並提出待審操作',
+    readRequired: '外部工具連線時至少需要讀取權限。',
+    callbackHost: '回呼目標地址',
+    approve: '同意授權',
+    deny: '拒絕並返回',
+    redirecting: '正在返回應用程式…',
+    invalidTitle: '無法繼續此授權請求',
+    missingParams: '地址缺少必要的授權參數或 PKCE 驗證資訊，無法驗證此請求。',
+    switchAccountFailed: '登出切換帳戶時失敗，請再試一次。',
+  },
+}

@@ -52,7 +52,7 @@ export default defineConfig(({ mode }) => {
   })
   const core = proxyTo(target)
   const runtime = proxyTo(runtimeTarget, { stripCookie: true })
-  const proxy = { '/v1': core, '/healthz': core, '/runtime/api': runtime }
+  const proxy = { '/v1': core, '/healthz': core, '/.well-known': core, '/runtime/api': runtime }
   return {
     plugins: [vue(), fontsourceWoff2Only],
     resolve: {
