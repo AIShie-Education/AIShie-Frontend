@@ -217,7 +217,7 @@ watch(
         <div v-else class="hosting-offer__actions">
           <el-tooltip :disabled="active" :content="t('hosting.offer.hostSuspended')" placement="top">
             <span>
-              <el-button type="primary" class="hosting-offer__host" :disabled="!active" @click="hostOpen = true">
+              <el-button type="primary" text class="hosting-offer__host" :disabled="!active" @click="hostOpen = true">
                 {{ t('hosting.offer.host') }}
               </el-button>
             </span>

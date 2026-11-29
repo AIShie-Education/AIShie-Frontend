@@ -381,6 +381,7 @@ defineExpose({ onCommand })
         <span>
           <el-button
             type="primary"
+            text
             class="hosted-card__primary"
             :disabled="primary === 'reconnect' && !active"
             :loading="busy === 'renew'"

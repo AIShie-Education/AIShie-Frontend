@@ -107,7 +107,7 @@ async function claim(versionId: string): Promise<{ lease: string; fileId: string
   throw new Error(`the version ${versionId} was not in the queue`)
 }
 
-/** The runtime's public info, answered in the browser: its transcriber is on. */
+/** The runtime's public info, with the real Core audience: its transcriber is on. */
 async function transcriberOn(page: Page) {
   await page.route('**/runtime/api/v1/info', (route) =>
     route.fulfill({
@@ -117,8 +117,8 @@ async function transcriberOn(page: Page) {
         api_version: 1,
         version: 'e2e',
         commit: STAMP,
-        audience: 'https://e2e.test/runtime',
-        issuer: 'https://e2e.test',
+        audience: process.env.E2E_RUNTIME_AUDIENCE ?? 'https://e2e.test/runtime',
+        issuer: demo().core,
         features: { host_by_id: true, own_key: true, school_key: true, transcription: true },
       },
     }),
@@ -158,7 +158,7 @@ test.describe.serial('text versions', () => {
     await transcriberOn(page)
     await signIn(page, d.actors.instructor)
     let pane = await openText(page)
-    await expect(pane.locator('.text-pane__status')).toHaveText('Queued')
+    await expect(pane.locator('.text-pane__queued-text')).toContainText('Queued')
     await expect(pane).toContainText('this file is waiting to be transcribed into text by AI')
 
     // The service claims it and writes the text back.
@@ -242,7 +242,7 @@ test.describe.serial('text versions', () => {
     await expect(second).toContainText(`written or corrected by ${d.actors.instructor.display_name}`)
     await second.getByRole('button', { name: 'Discard the changes' }).click()
     await expectToasted(page, 'Queued to be transcribed')
-    await expect(pane.locator('.text-pane__status')).toHaveText('Queued')
+    await expect(pane.locator('.text-pane__queued-text')).toContainText('Queued')
     await expect(pane.locator('.text-pane__body')).toHaveCount(0)
 
     const text = await call(

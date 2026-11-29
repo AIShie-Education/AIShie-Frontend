@@ -146,7 +146,9 @@ export function sameMessages(a: readonly ConversationMessage[], b: readonly Conv
   for (let i = 0; i < a.length; i++) {
     const x = a[i]!
     const y = b[i]!
-    if (x.id !== y.id || x.seq !== y.seq || !!x.retracted !== !!y.retracted) return false
+    // AR can move the same message pending → posted/failed, or add its
+    // body/sources/attachments without changing its seq. Compare all of it.
+    if (x.id !== y.id || x.seq !== y.seq || JSON.stringify(x) !== JSON.stringify(y)) return false
   }
   return true
 }
@@ -185,13 +187,16 @@ export function stateOf(view: Pick<ConversationView, 'state' | 'status'>): Conve
 export type Availability = 'gone' | 'paused' | 'notAnswering' | 'never' | 'offline' | 'online' | 'human'
 
 export function availabilityOf(
-  r: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null },
+  r: { kind: string; last_seen_at?: string | null; answer_level?: string | null; seat_status?: string | null; available?: boolean },
   now: number = Date.now(),
 ): Availability {
   if (r.seat_status === 'removed' || r.seat_status === 'expired') return 'gone'
   if (r.seat_status === 'paused') return 'paused'
   if (r.answer_level === 'denied') return 'notAnswering'
   if (r.kind !== 'agent') return 'human'
+  // AR supplies fresh offered/authorized availability; never synthesize it
+  // from Core's legacy last_seen_at when that explicit fact is present.
+  if (typeof r.available === 'boolean') return r.available ? 'online' : 'paused'
   const p = presenceOf(r.last_seen_at, now, ONLINE_WITHIN_MS)
   return p === 'seen' ? 'offline' : p
 }

@@ -37,6 +37,7 @@ const phone = useMediaQuery('(max-width: 600px)')
 /* At the right end of its row, however the row is laid out. */
 .el-button.refresh-button {
   margin-inline-start: auto;
+  flex-shrink: 0;
 }
 /* Its icon alone: a square, 36 px or a finger's 44. */
 .el-button.refresh-button.is-icon {
