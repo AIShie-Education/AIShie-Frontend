@@ -166,14 +166,14 @@ test.describe('OAuth 2.1 MCP authorization flow', () => {
     await page.goto(`/account/agents/${agentId}`)
 
     await page.locator('.oauth-card__new').click()
-    const createDialog = page.getByRole('dialog')
+    const createDialog = page.locator('.el-overlay-dialog:not(.is-closing) .el-dialog').first()
     await createDialog.getByPlaceholder(/Gemini Enterprise/).fill(`Gemini Enterprise ${stamp}`)
     const callbackUrl = 'https://gemini.example.com/oauth/callback'
     await createDialog.getByPlaceholder('https://gemini.google.com/oauth/callback').fill(callbackUrl)
     await createDialog.getByText('Write (mcp.write)').click()
     await createDialog.locator('.el-dialog__footer .el-button--primary').click()
 
-    const revealDialog = page.getByRole('dialog')
+    const revealDialog = page.locator('.oauth-secret-dialog [role="dialog"]')
     await expect(revealDialog).toContainText(`New OAuth client for Gamma MCP ${stamp}`)
     const blocks = await revealDialog.locator('.copy-block__text').allTextContents()
     const clientId = blocks[0]!.trim()

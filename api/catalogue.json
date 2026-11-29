@@ -8853,6 +8853,703 @@
       "path": "/v1/departments/{dept_id}"
     },
     {
+      "description": "For platform administrators: view 24-hour document transcription queue summary counts and recent transcription jobs across courses.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "before_id": {
+            "description": "cursor job id from next_before_id",
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "before_started_at": {
+            "description": "cursor timestamp from next_before_started_at",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "limit": {
+            "description": "page size, 1 to 100 (default 25)",
+            "type": "integer"
+          },
+          "state": {
+            "description": "filter by job state: running, succeeded, failed or skipped",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "kind": "read",
+      "method": "GET",
+      "name": "document_text.admin_jobs",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attempts": {
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                },
+                "byte_size": {
+                  "type": "integer"
+                },
+                "chunks": {
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "course_code": {
+                  "type": "string"
+                },
+                "course_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "course_section": {
+                  "type": "string"
+                },
+                "course_title": {
+                  "type": "string"
+                },
+                "document_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "document_title": {
+                  "type": "string"
+                },
+                "error_code": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "error_message": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "file_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "filename": {
+                  "type": "string"
+                },
+                "finished_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "heartbeat_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "input_tokens": {
+                  "type": "integer"
+                },
+                "media_type": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "output_tokens": {
+                  "type": "integer"
+                },
+                "pages": {
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "provider": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "reasoning_tokens": {
+                  "type": "integer"
+                },
+                "started_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "version_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "version_id",
+                "file_id",
+                "course_id",
+                "course_code",
+                "course_section",
+                "course_title",
+                "document_id",
+                "document_title",
+                "filename",
+                "media_type",
+                "byte_size",
+                "state",
+                "attempts",
+                "provider",
+                "model",
+                "pages",
+                "chunks",
+                "input_tokens",
+                "output_tokens",
+                "reasoning_tokens",
+                "error_code",
+                "error_message",
+                "started_at",
+                "heartbeat_at",
+                "finished_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next_before_id": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "next_before_started_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "additionalProperties": false,
+            "properties": {
+              "failed_24h": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              },
+              "skipped_24h": {
+                "type": "integer"
+              },
+              "succeeded_24h": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pending",
+              "running",
+              "succeeded_24h",
+              "failed_24h",
+              "skipped_24h"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "summary",
+          "jobs",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "path": "/v1/admin/document-transcription/jobs"
+    },
+    {
+      "description": "For platform administrators: read the built-in document transcription configuration, worker/runtime status, and supported provider catalogue. Never returns stored API keys.",
+      "input_schema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "kind": "read",
+      "method": "GET",
+      "name": "document_text.admin_settings",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "providers": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "adapters": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "default_adapter": {
+                  "type": "string"
+                },
+                "default_base_url": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "requires_region": {
+                  "type": "boolean"
+                },
+                "supports_base_url": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "default_adapter",
+                "adapters",
+                "supports_base_url",
+                "requires_region"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "adapter": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "api_key_unavailable": {
+                "type": "boolean"
+              },
+              "base_url": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "concurrency": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "has_api_key": {
+                "type": "boolean"
+              },
+              "max_output_tokens": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "model": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "provider": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "reasoning_effort": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "region": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "temperature": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "updated_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "enabled",
+              "provider",
+              "adapter",
+              "model",
+              "base_url",
+              "region",
+              "has_api_key",
+              "max_output_tokens",
+              "temperature",
+              "reasoning_effort",
+              "concurrency",
+              "version",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "additionalProperties": false,
+            "properties": {
+              "effective_mode": {
+                "type": "string"
+              },
+              "external_service_active": {
+                "type": "boolean"
+              },
+              "runtime_configured": {
+                "type": "boolean"
+              },
+              "secrets_writable": {
+                "type": "boolean"
+              },
+              "worker_enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "worker_enabled",
+              "runtime_configured",
+              "secrets_writable",
+              "external_service_active",
+              "effective_mode"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "settings",
+          "status",
+          "providers"
+        ],
+        "type": "object"
+      },
+      "path": "/v1/admin/document-transcription/settings"
+    },
+    {
+      "description": "For platform administrators: probe transcription provider credentials and model reachability via the agent runtime without storing anything.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "api_key": {
+            "description": "plaintext API key to probe; omit to probe with the currently saved key",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "type": "object"
+      },
+      "kind": "ephemeral",
+      "method": "POST",
+      "name": "document_text.admin_test",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "http_status": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "latency_ms": {
+            "type": "integer"
+          },
+          "provider_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "http_status",
+          "provider_code",
+          "latency_ms"
+        ],
+        "type": "object"
+      },
+      "path": "/v1/admin/document-transcription/test"
+    },
+    {
+      "description": "For platform administrators: save built-in document transcription settings and seal any updated API key with SECRETS_KEY. Uses expected_version for optimistic concurrency.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "api_key": {
+            "description": "plaintext API key to seal with SECRETS_KEY; omit to retain any existing key",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clear_api_key": {
+            "description": "clear any stored API key; disallowed when enabled is true",
+            "type": "boolean"
+          },
+          "concurrency": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expected_version": {
+            "description": "the settings version last read (1 when no row exists yet)",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasoning_effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "temperature": {
+            "type": [
+              "null",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "expected_version",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "kind": "write",
+      "method": "POST",
+      "name": "document_text.admin_update",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "api_key_unavailable": {
+            "type": "boolean"
+          },
+          "base_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concurrency": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_api_key": {
+            "type": "boolean"
+          },
+          "max_output_tokens": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasoning_effort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "temperature": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "provider",
+          "adapter",
+          "model",
+          "base_url",
+          "region",
+          "has_api_key",
+          "max_output_tokens",
+          "temperature",
+          "reasoning_effort",
+          "concurrency",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "path": "/v1/admin/document-transcription/settings"
+    },
+    {
       "description": "For the transcription service alone: write back what became of a file you have claimed, while the claim holds: done, with its text (Markdown, at most 2 MiB), its page count and the model's name; or failed or skipped, with why. Refused, and nothing written, once staff have written the text (edited_by_staff), or once the claim no longer holds (lease_lost): it lapsed and was claimed again, or the file was sent back to the queue. Done tells the version's readers the text is there. Recorded as an action, but for the text, which is kept only as the text version; retry it with the same idempotency key.",
       "input_schema": {
         "additionalProperties": false,
@@ -15200,6 +15897,10 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "document_transcription": {
+            "description": "whether document text transcription is active on this installation, either via the built-in worker or an active document_text service credential",
+            "type": "boolean"
           },
           "email": {
             "type": [

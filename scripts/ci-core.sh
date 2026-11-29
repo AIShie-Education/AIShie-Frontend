@@ -192,6 +192,9 @@ start() {
     # Exercise the school-zone contract in integration; unit tests cover unset.
     "SCHOOL_TIME_ZONE=${E2E_SCHOOL_TIME_ZONE:-Asia/Hong_Kong}"
     "RUNTIME_AUDIENCES=$URL/runtime"
+    "RUNTIME_URL=${RUNTIME_URL:-http://127.0.0.1:${RUNTIME_API_PORT:-9091}/runtime}"
+    TRANSCRIBE=true
+    TRANSCRIBE_ALLOW_PRIVATE_ENDPOINTS=true
   )
   if [ "$mode" = binary ]; then
     # What it runs, as its command line reads once nohup has made way

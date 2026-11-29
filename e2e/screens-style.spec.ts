@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { call, coursePath, demo, photograph, signIn, signInAsRoot } from './support'
+import { call, coursePath, demo, photograph, signIn, signInAsRoot, waitForScreenReady } from './support'
 
 // A page's look, as aishie.app sets its own (docs/CONVENTIONS.md, "Shapes"):
 // sections are parted by a rule and room, not drawn as cards; a box (a line,
@@ -82,6 +82,7 @@ const SCREENS: Screen[] = [
   { name: 'admin-sign-in', who: 'root', path: '/admin/sign-in' },
   { name: 'admin-exports', who: 'root', path: '/admin/conversation-exports' },
   { name: 'admin-runtime', who: 'root', path: '/admin/runtime' },
+  { name: 'admin-documents', who: 'root', path: '/admin/documents' },
 ]
 
 /** What a screen draws against the rules above, each named by where it is. */
@@ -290,9 +291,8 @@ test.describe('a page’s sections, boxes, buttons and corners', () => {
           const path = typeof screen.path === 'string' ? screen.path : await screen.path(page)
           if (!path) continue
           await page.goto(path)
-          await page.waitForLoadState('networkidle').catch(() => {})
           await expect(page.locator('.page-header h1, h1').first()).toBeAttached()
-          await page.waitForTimeout(300)
+          await waitForScreenReady(page)
           found[screen.name] = await page.evaluate(audit)
           await photograph(page, `screens-${screen.name}-${view.width}-${view.dark ? 'dark' : 'light'}`)
         }

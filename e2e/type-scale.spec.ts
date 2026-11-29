@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test'
-import { call, coursePath, demo, inTraditionalChinese, signIn } from './support'
+import { call, coursePath, demo, inTraditionalChinese, signIn, waitForScreenReady } from './support'
 
 // The type scale (styles/tokens.css, docs/CONVENTIONS.md "Type"): in
 // Chinese, the two smallest sizes are a step larger (13 and 14 px, not 12
@@ -92,7 +92,7 @@ async function everyPageFits(page: Page) {
   for (const sub of PAGES) {
     await page.goto(coursePath(sub))
     await expect(page.locator('.page-header').first()).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    await waitForScreenReady(page)
     expect(await cutShort(page), `${sub || 'overview'}: words past their control's edges`).toEqual([])
     expect(await sideways(page), `${sub || 'overview'}: the page scrolls sideways`).toBeLessThanOrEqual(0)
     expect(await smallChinese(page), `${sub || 'overview'}: Chinese under 13 px`).toEqual([])

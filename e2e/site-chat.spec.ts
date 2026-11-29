@@ -241,7 +241,7 @@ test.describe.serial('site chat: an agent is asked here only while AIshie’s ru
     const d = demo()
     const hosted = await hostARAgent(d.actors.instructor, w.tutorId)
     w.hostedId = hosted.id
-    modelRules([{ match: QUESTION, answer: ANSWER, delayMs: 1_500 }])
+    modelRules([{ match: QUESTION, answer: ANSWER, delayMs: 5_000 }])
     expect(await respondentNames(d.actors.ken.token)).toContain(TUTOR)
 
     await signIn(page, d.actors.ken)

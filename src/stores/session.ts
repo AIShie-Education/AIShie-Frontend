@@ -57,6 +57,7 @@ const CHAT_MEMORY_PREFIX = 'aishie.chat.'
 export const useSessionStore = defineStore('session', () => {
   const me = ref<Me | null>(null)
   const memberships = ref<Membership[]>([])
+  const documentTranscription = ref(false)
   // A pasted token found in this tab: signed out, without asking Core.
   const status = ref<SessionStatus>(forgetPastedToken() ? 'signedOut' : 'unknown')
   let loading: Promise<void> | null = null
@@ -81,6 +82,7 @@ export const useSessionStore = defineStore('session', () => {
   async function load(): Promise<void> {
     try {
       me.value = await read('me.get', {})
+      documentTranscription.value = Boolean(me.value.document_transcription)
       setSchoolTimeZone(me.value.time_zone)
       status.value = 'signedIn'
       await loadMemberships()
@@ -253,6 +255,7 @@ export const useSessionStore = defineStore('session', () => {
   function forgetCaller() {
     if (me.value) heldCaller = true
     me.value = null
+    documentTranscription.value = false
     setSchoolTimeZone(undefined)
     memberships.value = []
     generation++
@@ -272,10 +275,18 @@ export const useSessionStore = defineStore('session', () => {
     return heldCaller
   }
 
+  /** Refreshes `me.get` for an active session without clearing course state. */
+  async function refreshMe(): Promise<void> {
+    me.value = await read('me.get', {})
+    documentTranscription.value = Boolean(me.value.document_transcription)
+    setSchoolTimeZone(me.value.time_zone)
+  }
+
   return {
     me,
     memberships,
     liveMemberships,
+    documentTranscription,
     status,
     isRoot,
     isAdmin,
@@ -284,6 +295,7 @@ export const useSessionStore = defineStore('session', () => {
     canAdminister,
     ensure,
     load,
+    refreshMe,
     loadMemberships,
     membershipFor,
     signInWithPassword,

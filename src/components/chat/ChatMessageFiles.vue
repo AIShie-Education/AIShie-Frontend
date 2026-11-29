@@ -11,7 +11,7 @@
 // An Office file whose PDF the server has made says so (a PDF tag): that PDF
 // is what the viewer shows of it, and whoever may withdraw the message may
 // send one that failed back to be converted again from there.
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MessageAttachment } from '@/api/types'
 import { notifyError } from '@/composables/useErrors'
@@ -38,6 +38,7 @@ const hasPdf = (f: MessageAttachment) => renditionStage(f.rendition) === 'done'
 const thumbs = reactive<Record<string, string>>({})
 const root = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
+let visible = false
 let gone = false
 function loadThumbnails() {
   for (const f of props.files) {
@@ -47,12 +48,18 @@ function loadThumbnails() {
     })
   }
 }
-onMounted(() => {
+function ensureThumbnails() {
   if (!props.files.some(hasThumbnail)) return
-  if (typeof IntersectionObserver === 'undefined' || !root.value) return loadThumbnails()
+  if (visible || typeof IntersectionObserver === 'undefined' || !root.value) {
+    visible = true
+    loadThumbnails()
+    return
+  }
+  if (observer) return
   observer = new IntersectionObserver(
     (entries) => {
       if (!entries.some((e) => e.isIntersecting)) return
+      visible = true
       observer?.disconnect()
       observer = null
       loadThumbnails()
@@ -60,7 +67,13 @@ onMounted(() => {
     { rootMargin: '200px' },
   )
   observer.observe(root.value)
-})
+}
+onMounted(ensureThumbnails)
+watch(
+  () => props.files,
+  () => ensureThumbnails(),
+  { deep: true },
+)
 onBeforeUnmount(() => {
   gone = true
   observer?.disconnect()

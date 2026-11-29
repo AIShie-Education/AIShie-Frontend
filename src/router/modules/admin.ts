@@ -79,6 +79,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/RuntimeAdminView.vue'),
         meta: { title: 'runtimeAdmin.title', admin: true },
       },
+      {
+        path: 'documents',
+        name: 'admin-documents',
+        component: () => import('@/views/admin/DocumentsAdminView.vue'),
+        meta: { title: 'documentsAdmin.title', admin: true },
+      },
     ],
   },
 ]

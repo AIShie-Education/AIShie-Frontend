@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accountButton, demo, expectSignedInAs, signIn, signOut } from './support'
+import { accountButton, demo, expectSignedInAs, signInViaForm, signOut } from './support'
 
 test('a wrong password is refused and says so', async ({ page }) => {
   const d = demo()
@@ -13,7 +13,7 @@ test('a wrong password is refused and says so', async ({ page }) => {
 
 test('a person signs in, sees their course, and signs out', async ({ page }) => {
   const d = demo()
-  await signIn(page, d.actors.yuki)
+  await signInViaForm(page, d.actors.yuki)
   await expect(page.getByText('Introduction to Programming').first()).toBeVisible()
   await signOut(page)
   // The session is gone on the server too: a page that needs it goes back to sign-in.

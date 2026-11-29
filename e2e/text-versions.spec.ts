@@ -107,24 +107,6 @@ async function claim(versionId: string): Promise<{ lease: string; fileId: string
   throw new Error(`the version ${versionId} was not in the queue`)
 }
 
-/** The runtime's public info, with the real Core audience: its transcriber is on. */
-async function transcriberOn(page: Page) {
-  await page.route('**/runtime/api/v1/info', (route) =>
-    route.fulfill({
-      status: 200,
-      json: {
-        api: 'aishie-runtime',
-        api_version: 1,
-        version: 'e2e',
-        commit: STAMP,
-        audience: process.env.E2E_RUNTIME_AUDIENCE ?? 'https://e2e.test/runtime',
-        issuer: demo().core,
-        features: { host_by_id: true, own_key: true, school_key: true, transcription: true },
-      },
-    }),
-  )
-}
-
 async function openText(page: Page) {
   await page.goto(coursePath(`documents/${version.documentId}`))
   await expect(page.locator('.page-header')).toContainText(TITLE)
@@ -155,7 +137,6 @@ test.describe.serial('text versions', () => {
     page,
   }) => {
     const d = demo()
-    await transcriberOn(page)
     await signIn(page, d.actors.instructor)
     let pane = await openText(page)
     await expect(pane.locator('.text-pane__queued-text')).toContainText('Queued')
@@ -196,7 +177,6 @@ test.describe.serial('text versions', () => {
   test('the instructor corrects it, and it is theirs from then on', async ({ page }) => {
     await keepToasts(page)
     const d = demo()
-    await transcriberOn(page)
     await signIn(page, d.actors.instructor)
     const pane = await openText(page)
     await pane.getByRole('button', { name: 'Edit' }).click()
@@ -232,7 +212,6 @@ test.describe.serial('text versions', () => {
   test('transcribing it again discards the correction only once the instructor says so twice', async ({ page }) => {
     await keepToasts(page)
     const d = demo()
-    await transcriberOn(page)
     await signIn(page, d.actors.instructor)
     const pane = await openText(page)
     await pane.getByRole('button', { name: 'Transcribe again' }).click()
@@ -257,6 +236,10 @@ test.describe.serial('text versions', () => {
     page,
   }) => {
     const d = demo()
+    if (credentialId) {
+      await call(root().token, 'POST', `/v1/services/document_text/credentials/${credentialId}/revoke`, {})
+      credentialId = ''
+    }
     await signIn(page, d.actors.instructor)
     const pane = await openText(page)
     await expect(pane.locator('.text-pane__status')).toHaveCount(0)

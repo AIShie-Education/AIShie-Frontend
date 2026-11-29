@@ -27,6 +27,7 @@ const SECTIONS = [
   { name: 'admin-presets', icon: 'Key', label: 'admin.nav.presets', platform: true },
   { name: 'admin-sso', icon: 'Lock', label: 'admin.nav.sso', platform: true },
   { name: 'admin-runtime', icon: 'MagicStick', label: 'admin.nav.runtime', platform: true, runtime: true },
+  { name: 'admin-documents', icon: 'Document', label: 'admin.nav.documents', platform: true },
   { name: 'admin-export', icon: 'Download', label: 'admin.nav.export' },
 ]
 const sections = computed(() =>

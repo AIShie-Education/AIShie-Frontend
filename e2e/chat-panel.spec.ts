@@ -63,7 +63,7 @@ const RULES = [
   { match: QUESTION, answer: ANSWER },
   { match: LATER, answer: LATER_ANSWER },
   { match: ELSEWHERE, answer: ELSEWHERE_ANSWER },
-  { match: 'With an example, please.', answer: 'A loop calls its body until its condition changes.', delayMs: 1_500 },
+  { match: 'With an example, please.', answer: 'A loop calls its body until its condition changes.', delayMs: 15_000 },
 ]
 
 function done(r: { status: number; body: CoreReply }, what: string) {

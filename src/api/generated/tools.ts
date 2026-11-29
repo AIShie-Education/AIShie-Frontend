@@ -3643,6 +3643,168 @@ export interface DepartmentUpdateOut {
   parent_id?: null | string
 }
 
+/** document_text.admin_jobs (read): For platform administrators: view 24-hour document transcription queue summary counts and recent transcription jobs across courses. */
+export interface DocumentTextAdminJobsIn {
+  /**
+   * cursor job id from next_before_id
+   */
+  before_id?: null | string
+  /**
+   * cursor timestamp from next_before_started_at
+   */
+  before_started_at?: null | string
+  /**
+   * page size, 1 to 100 (default 25)
+   */
+  limit?: number
+  /**
+   * filter by job state: running, succeeded, failed or skipped
+   */
+  state?: null | string
+}
+export interface DocumentTextAdminJobsOut {
+  has_more: boolean
+  jobs:
+    | null
+    | {
+        attempts: number
+        byte_size: number
+        chunks: null | number
+        course_code: string
+        course_id: string
+        course_section: string
+        course_title: string
+        document_id: string
+        document_title: string
+        error_code: null | string
+        error_message: null | string
+        file_id: string
+        filename: string
+        finished_at: null | string
+        heartbeat_at: string
+        id: string
+        input_tokens: number
+        media_type: string
+        model: null | string
+        output_tokens: number
+        pages: null | number
+        provider: null | string
+        reasoning_tokens: number
+        started_at: string
+        state: string
+        version_id: string
+      }[]
+  next_before_id?: null | string
+  next_before_started_at?: null | string
+  summary: {
+    failed_24h: number
+    pending: number
+    running: number
+    skipped_24h: number
+    succeeded_24h: number
+  }
+}
+
+/** document_text.admin_settings (read): For platform administrators: read the built-in document transcription configuration, worker/runtime status, and supported provider catalogue. Never returns stored API keys. */
+export interface DocumentTextAdminSettingsIn {}
+export interface DocumentTextAdminSettingsOut {
+  providers:
+    | null
+    | {
+        adapters: null | string[]
+        default_adapter: string
+        default_base_url?: string
+        id: string
+        label: string
+        requires_region: boolean
+        supports_base_url: boolean
+      }[]
+  settings: {
+    adapter: null | string
+    api_key_unavailable?: boolean
+    base_url: null | string
+    concurrency: number
+    enabled: boolean
+    has_api_key: boolean
+    max_output_tokens: null | number
+    model: null | string
+    provider: null | string
+    reasoning_effort: null | string
+    region: null | string
+    temperature: null | number
+    updated_at: null | string
+    version: number
+  }
+  status: {
+    effective_mode: string
+    external_service_active: boolean
+    runtime_configured: boolean
+    secrets_writable: boolean
+    worker_enabled: boolean
+  }
+}
+
+/** document_text.admin_test (ephemeral): For platform administrators: probe transcription provider credentials and model reachability via the agent runtime without storing anything. */
+export interface DocumentTextAdminTestIn {
+  adapter?: null | string
+  /**
+   * plaintext API key to probe; omit to probe with the currently saved key
+   */
+  api_key?: null | string
+  base_url?: null | string
+  model: string
+  provider: string
+  region?: null | string
+}
+export interface DocumentTextAdminTestOut {
+  http_status: null | number
+  latency_ms: number
+  provider_code: null | string
+  result: string
+}
+
+/** document_text.admin_update (write): For platform administrators: save built-in document transcription settings and seal any updated API key with SECRETS_KEY. Uses expected_version for optimistic concurrency. */
+export interface DocumentTextAdminUpdateIn {
+  adapter?: null | string
+  /**
+   * plaintext API key to seal with SECRETS_KEY; omit to retain any existing key
+   */
+  api_key?: null | string
+  base_url?: null | string
+  /**
+   * clear any stored API key; disallowed when enabled is true
+   */
+  clear_api_key?: boolean
+  concurrency?: number
+  enabled: boolean
+  /**
+   * the settings version last read (1 when no row exists yet)
+   */
+  expected_version: number
+  max_output_tokens?: null | number
+  model?: null | string
+  provider?: null | string
+  reasoning_effort?: null | string
+  region?: null | string
+  temperature?: null | number
+}
+export interface DocumentTextAdminUpdateOut {
+  adapter: null | string
+  api_key_unavailable?: boolean
+  base_url: null | string
+  concurrency: number
+  enabled: boolean
+  has_api_key: boolean
+  max_output_tokens: null | number
+  model: null | string
+  provider: null | string
+  reasoning_effort: null | string
+  region: null | string
+  temperature: null | number
+  updated_at: null | string
+  version: number
+}
+
 /** document_text.complete (write): For the transcription service alone: write back what became of a file you have claimed, while the claim holds: done, with its text (Markdown, at most 2 MiB), its page count and the model's name; or failed or skipped, with why. Refused, and nothing written, once staff have written the text (edited_by_staff), or once the claim no longer holds (lease_lost): it lapsed and was claimed again, or the file was sent back to the queue. Done tells the version's readers the text is there. Recorded as an action, but for the text, which is kept only as the text version; retry it with the same idempotency key. */
 export interface DocumentTextCompleteIn {
   /**
@@ -6289,6 +6451,10 @@ export interface MeGetOut {
         name: string
       }[]
   display_name: string
+  /**
+   * whether document text transcription is active on this installation, either via the built-in worker or an active document_text service credential
+   */
+  document_transcription?: boolean
   email?: null | string
   /**
    * with an email: false when you gave it registering through a join link, and nobody has checked it since; Core sends no email
@@ -9120,6 +9286,10 @@ export interface ToolMap {
   'department.move': { in: DepartmentMoveIn; out: DepartmentMoveOut; kind: 'write' }
   'department.remove_admin': { in: DepartmentRemoveAdminIn; out: DepartmentRemoveAdminOut; kind: 'write' }
   'department.update': { in: DepartmentUpdateIn; out: DepartmentUpdateOut; kind: 'write' }
+  'document_text.admin_jobs': { in: DocumentTextAdminJobsIn; out: DocumentTextAdminJobsOut; kind: 'read' }
+  'document_text.admin_settings': { in: DocumentTextAdminSettingsIn; out: DocumentTextAdminSettingsOut; kind: 'read' }
+  'document_text.admin_test': { in: DocumentTextAdminTestIn; out: DocumentTextAdminTestOut; kind: 'ephemeral' }
+  'document_text.admin_update': { in: DocumentTextAdminUpdateIn; out: DocumentTextAdminUpdateOut; kind: 'write' }
   'document_text.complete': { in: DocumentTextCompleteIn; out: DocumentTextCompleteOut; kind: 'write' }
   'document_text.file': { in: DocumentTextFileIn; out: DocumentTextFileOut; kind: 'read' }
   'document_text.queue': { in: DocumentTextQueueIn; out: DocumentTextQueueOut; kind: 'ephemeral' }
@@ -9325,6 +9495,10 @@ export const TOOL_ROUTES: { readonly [K in ToolName]: ToolRoute } = {
   'department.move': { method: 'POST', path: '/v1/departments/{dept_id}/move', kind: 'write' },
   'department.remove_admin': { method: 'POST', path: '/v1/departments/{dept_id}/admins/{actor_id}/remove', kind: 'write' },
   'department.update': { method: 'POST', path: '/v1/departments/{dept_id}', kind: 'write' },
+  'document_text.admin_jobs': { method: 'GET', path: '/v1/admin/document-transcription/jobs', kind: 'read' },
+  'document_text.admin_settings': { method: 'GET', path: '/v1/admin/document-transcription/settings', kind: 'read' },
+  'document_text.admin_test': { method: 'POST', path: '/v1/admin/document-transcription/test', kind: 'ephemeral' },
+  'document_text.admin_update': { method: 'POST', path: '/v1/admin/document-transcription/settings', kind: 'write' },
   'document_text.complete': { method: 'POST', path: '/v1/services/document_text/versions/{version_id}/complete', kind: 'write' },
   'document_text.file': { method: 'GET', path: '/v1/services/document_text/versions/{version_id}/file', kind: 'read' },
   'document_text.queue': { method: 'POST', path: '/v1/services/document_text/queue', kind: 'ephemeral' },

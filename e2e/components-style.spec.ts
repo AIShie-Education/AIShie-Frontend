@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test'
-import { coursePath, demo, signIn, signInAsRoot, wordsBelowAA } from './support'
+import { coursePath, demo, signIn, signInAsRoot, waitForScreenReady, wordsBelowAA } from './support'
 
 // What the shared components draw, as a browser draws it (design wave 3, docs/CONVENTIONS.md "Tags",
 // "Buttons", "Notes and alerts", "Empty places", "Filters"): on the pages that hold most of them, at a
@@ -136,9 +136,8 @@ function offences(page: Page): Promise<string[]> {
 async function audit(page: Page, path: string): Promise<string[]> {
   await page.goto(path)
   await expect(page.locator('h1').first()).toBeAttached()
-  await page.waitForLoadState('networkidle')
+  await waitForScreenReady(page)
   await page.mouse.move(0, 0)
-  await page.waitForTimeout(300)
   return offences(page)
 }
 

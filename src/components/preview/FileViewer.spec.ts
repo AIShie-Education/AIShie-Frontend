@@ -44,22 +44,6 @@ vi.mock('./PdfView.vue', () => ({
     },
   }),
 }))
-// Whether the runtime's transcriber is on, as GET /info says.
-let transcription = true
-let runtimeAsked = 0
-vi.mock('@/composables/useRuntime', async () => {
-  const { computed, ref } = await import('vue')
-  return {
-    useRuntime: () => (
-      runtimeAsked++,
-      {
-        info: computed(() => ({ features: { transcription } })),
-        available: computed(() => true),
-        checked: ref(true),
-      }
-    ),
-  }
-})
 const printed: Record<string, any>[] = []
 vi.mock('@/utils/printLayout', async (orig) => {
   const real = await orig<typeof import('@/utils/printLayout')>()
@@ -78,11 +62,10 @@ const revoked: string[] = []
 const downloads: string[] = []
 beforeEach(() => {
   setActivePinia(createPinia())
+  useSessionStore().documentTranscription = true
   setLocale('en')
   bytes.clear()
   pageCounts.clear()
-  transcription = true
-  runtimeAsked = 0
   fetched.length = 0
   printed.length = 0
   downloads.length = 0
@@ -449,20 +432,8 @@ describe('FileViewer', () => {
     expect(downloads).toEqual(['sheet.xlsx'])
   })
 
-  it('asks whether anything transcribes only once an Office file is shown', async () => {
-    await open([
-      file('notes.txt', 'text/plain', 'x'),
-      file('essay.docx', 'application/msword', 'x', { readText: async () => done('The essay.') }),
-    ])
-    expect(runtimeAsked).toBe(0)
-    $('.file-viewer__next')!.click()
-    await flushPromises()
-    await flushPromises()
-    expect(runtimeAsked).toBe(1)
-  })
-
   it('says a text version waiting for a transcriber that is off is none', async () => {
-    transcription = false
+    useSessionStore().documentTranscription = false
     const pending = vi.fn(async () => ({ text: { status: 'pending', revision: 1 } as TextVersion, body: '' }))
     await open([file('slides.pptx', 'application/vnd.ms-powerpoint', 'PK', { readText: pending })])
     expect($('.file-viewer__note-text')!.textContent).toBe(

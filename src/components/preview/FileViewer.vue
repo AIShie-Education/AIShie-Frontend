@@ -48,7 +48,7 @@ import { errorMessage, notifyError } from '@/composables/useErrors'
 import { announce } from '@/composables/useWrite'
 import { useBackCloses } from '@/composables/useBackCloses'
 import { useMediaQuery, usePhoneScreen } from '@/composables/useMediaQuery'
-import { useRuntime, type UseRuntime } from '@/composables/useRuntime'
+import { useSessionStore } from '@/stores/session'
 import { courseLine, dateLine, type PrintRequest } from '@/composables/usePrintLayout'
 import { FILE_REFUSAL_SCOPE } from '@/utils/documentFiles'
 import { FILE_ICON, fileKind } from '@/utils/files'
@@ -95,11 +95,8 @@ useBackCloses(() => state.open, closePreview)
 const phone = usePhoneScreen()
 /** A phone on its side: the whole screen too, its height being too little to leave any of. */
 const short = useMediaQuery('(max-height: 480px)')
-// Whether anything transcribes: a text waiting for a transcriber that is off is said to be none.
-// Asked of the runtime only once an Office file is shown (useRuntime asks it on first use), so that
-// a page where no such file is opened never asks whether there is a runtime.
-const runtime = shallowRef<UseRuntime | null>(null)
-const transcriptionOn = computed(() => !!runtime.value?.info.value?.features.transcription)
+const session = useSessionStore()
+const transcriptionOn = computed(() => session.documentTranscription)
 
 const file = computed(() => state.files[state.index] ?? null)
 const kind = computed<PreviewKind>(() =>
@@ -212,7 +209,6 @@ async function load() {
       }
     }
     if (k === 'office') {
-      runtime.value ??= useRuntime()
       const shown = await officeView(f.readText, f.text ?? null, ctrl.signal)
       if (current()) view.value = shown
       return

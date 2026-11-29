@@ -43,9 +43,9 @@ import { useAsync } from '@/composables/useAsync'
 import { useAdministersCourse } from '@/composables/useAdministersCourse'
 import { useCourseTab } from '@/composables/useCourseTab'
 import { usePageDrop } from '@/composables/useFileDrop'
-import { useRuntime } from '@/composables/useRuntime'
 import { useWrite } from '@/composables/useWrite'
 import { useCourseStore } from '@/stores/course'
+import { useSessionStore } from '@/stores/session'
 import { versionFilesOf } from '@/utils/documentFiles'
 import AppEmpty from '@/components/AppEmpty.vue'
 import AppNote from '@/components/AppNote.vue'
@@ -415,8 +415,8 @@ function onVersionProposed(publish: boolean) {
 const uploadKind = computed(() => (courseLevel.value ? kind.value : 'material') as UploadKind)
 
 // --- The text versions, one for each file ------------------------------------------
-const rt = useRuntime()
-const transcriptionOn = computed(() => !!rt.info.value?.features.transcription)
+const session = useSessionStore()
+const transcriptionOn = computed(() => session.documentTranscription)
 /** The tab is there where any file's text version is worth it (textTabShown). */
 const textTab = computed(
   () =>
