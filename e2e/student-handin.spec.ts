@@ -89,11 +89,11 @@ test.describe.serial('a student hands in work', () => {
     await openCourseTab(page, 'Submissions')
     const row = page.locator('.el-table__row').filter({ hasText: 'Mei Chan' }).filter({ hasText: 'HW1' })
     await expect(row).toHaveCount(1)
-    await expect(row).toContainText('Submitted')
     await expect(row).not.toContainText('Not handed in')
 
     await row.click()
     await expect(page).toHaveURL(/\/submissions\/[0-9a-f-]{36}$/)
+    await expect(page.locator('.facts')).toContainText('Submitted')
     await expect(page.getByText('Mei tested -40, 0 and 37.5.')).toBeVisible()
     await expect(page.locator('.submission-view__files')).toContainText(FILE)
     // Being handed in, it can be graded here.

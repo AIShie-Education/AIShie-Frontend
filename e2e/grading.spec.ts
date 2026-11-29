@@ -27,9 +27,11 @@ test.describe.serial('grading a submission', () => {
     await page.goto(coursePath())
     await openCourseTab(page, 'Submissions')
     const row = page.locator('.el-table__row').filter({ hasText: 'Ken Wong' }).filter({ hasText: 'HW1' })
-    await expect(row).toContainText('Submitted')
+    await expect(row).toHaveCount(1)
+    await expect(row).not.toContainText('Not handed in')
     await row.click()
     await expect(page).toHaveURL(new RegExp(`/submissions/${d.course.submissions.ken_hw1_draft}$`))
+    await expect(page.locator('.facts')).toContainText('Submitted')
 
     const panel = page.locator('.grade-panel')
     await expect(panel.getByRole('heading', { name: 'Enter a grade' })).toBeVisible()
