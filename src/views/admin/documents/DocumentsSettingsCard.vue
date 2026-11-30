@@ -10,10 +10,12 @@ import AppTag from '@/components/AppTag.vue'
 import {
   buildUpdatePayload,
   emptySettingsForm,
+  fetchExternalTranscriptionCredentials,
   formFromSettings,
   isConflict,
   isValidEndpointUrl,
   optString,
+  revokeExternalTranscriptionCredential,
   saveTranscriptionSettings,
   testTranscriptionConnection,
   type AdminTranscriptionSettings,
@@ -40,6 +42,7 @@ const form = reactive(emptySettingsForm())
 const editingKey = ref(false)
 const saving = ref(false)
 const testing = ref(false)
+const revokingExternal = ref(false)
 const saveError = shallowRef<unknown>(null)
 const validationError = ref('')
 const probeResult = shallowRef<AdminTranscriptionTestOut | null>(null)
@@ -99,7 +102,7 @@ const modeLabel = computed(() => {
   return te(key) ? t(key) : props.status.effective_mode
 })
 
-const canSave = computed(() => !saving.value && !testing.value)
+const canSave = computed(() => !saving.value && !testing.value && !revokingExternal.value)
 
 function toggleClearKey() {
   form.clearApiKey = !form.clearApiKey
@@ -194,6 +197,25 @@ async function onSave() {
   }
 }
 
+async function onRevokeExternal() {
+  if (revokingExternal.value) return
+  saveError.value = null
+  revokingExternal.value = true
+  try {
+    const listed = await fetchExternalTranscriptionCredentials()
+    for (const c of (listed.credentials ?? []).filter((x) => x.live)) {
+      await revokeExternalTranscriptionCredential(c.id, newIdempotencyKey())
+    }
+    ElMessage.success(t('documentsAdmin.notices.externalRevoked'))
+    await session.refreshMe().catch(() => undefined)
+    emit('saved')
+  } catch (e) {
+    saveError.value = e
+  } finally {
+    revokingExternal.value = false
+  }
+}
+
 function probeMessage(r: AdminTranscriptionTestOut): string {
   const key = `documentsAdmin.settings.probe.${r.result}`
   return te(key) ? t(key, { ms: r.latency_ms }) : r.result
@@ -223,8 +245,26 @@ function probeMessage(r: AdminTranscriptionTestOut): string {
       <AppNote v-if="!status.secrets_writable" class="doc-settings__note">
         {{ t('documentsAdmin.notices.noSecretsKey') }}
       </AppNote>
-      <AppNote v-if="status.external_service_active" class="doc-settings__note">
-        {{ t('documentsAdmin.notices.externalService') }}
+      <AppNote v-if="status.external_service_active" class="doc-settings__note doc-settings__note--action">
+        <div class="doc-settings__note-row">
+          <span>
+            {{
+              status.effective_mode === 'builtin'
+                ? t('documentsAdmin.notices.externalServiceLegacy')
+                : t('documentsAdmin.notices.externalService')
+            }}
+          </span>
+          <el-button
+            size="small"
+            type="danger"
+            text
+            class="doc-settings__revoke-external"
+            :loading="revokingExternal"
+            @click="onRevokeExternal"
+          >
+            {{ t('documentsAdmin.notices.revokeExternal') }}
+          </el-button>
+        </div>
       </AppNote>
       <AppNote v-if="settings.api_key_unavailable" class="doc-settings__note">
         {{ t('documentsAdmin.settings.apiKeyUnavailable') }}
@@ -483,6 +523,13 @@ function probeMessage(r: AdminTranscriptionTestOut): string {
   flex-direction: column;
   gap: var(--app-space-xs);
   margin-bottom: var(--app-space-md);
+}
+.doc-settings__note-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-sm);
+  flex-wrap: wrap;
 }
 .doc-settings__alert {
   margin-bottom: var(--app-space-md);

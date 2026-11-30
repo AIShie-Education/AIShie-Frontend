@@ -7,7 +7,11 @@ export default {
     noAiService: 'No AI connection is configured on this server for PDF transcription.',
     noSecretsKey: 'An encryption key is not configured on the server, so a new API key cannot be sealed yet.',
     externalService:
-      'An external transcription service credential is active, so it handles the queue instead of the built-in worker.',
+      'An external transcription service credential is active, so it handles the queue while built-in transcription is off.',
+    externalServiceLegacy:
+      'Legacy external transcription service credentials are still active on this server, though the built-in worker now handles the queue.',
+    revokeExternal: 'Revoke external credentials',
+    externalRevoked: 'External transcription credentials revoked.',
   },
 
   settings: {
@@ -92,6 +96,7 @@ export default {
       succeeded24h: 'Succeeded (24h)',
       failed24h: 'Failed (24h)',
       skipped24h: 'Skipped (24h)',
+      cost24h: 'Cost (24h)',
     },
     filter: {
       all: 'All states',
@@ -106,6 +111,7 @@ export default {
       model: 'Model',
       progress: 'Pages & chunks',
       tokens: 'Tokens',
+      cost: 'Cost',
       started: 'Started',
     },
     states: {
@@ -117,6 +123,9 @@ export default {
     pagesCount: '{n} pages',
     chunksCount: '{n} chunks',
     tokensSummary: 'In {input} · Out {output}',
+    unpriced: 'Unpriced',
+    unpricedNotice: '{n} job in the last 24h has no unit price in the price table and counts as {zero}. | {n} jobs in the last 24h have no unit price in the price table and count as {zero}.',
+    managePrices: 'Manage prices & costs',
     empty: 'No transcription jobs recorded yet.',
     loadMore: 'Load more',
   },

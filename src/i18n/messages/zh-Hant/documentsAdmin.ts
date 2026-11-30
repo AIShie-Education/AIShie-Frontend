@@ -6,7 +6,10 @@ export default {
     workerOff: '伺服器設定目前已停用自動文件轉寫功能。',
     noAiService: '此伺服器尚未設定用於轉寫 PDF 的 AI 連線。',
     noSecretsKey: '伺服器尚未設定密鑰加密金鑰，暫時無法加密儲存新的 API 金鑰。',
-    externalService: '目前有外部轉寫服務憑證正在使用，佇列將由該服務處理而非內建背景工作程序。',
+    externalService: '目前仍有啟用中的外部轉寫服務憑證；在未啟用內建自動轉寫時，系統會等待外部服務處理佇列。',
+    externalServiceLegacy: '伺服器上仍留有未撤銷的舊版外部轉寫服務憑證，但目前佇列已由內建工作程序接手處理。',
+    revokeExternal: '撤銷外部憑證',
+    externalRevoked: '已撤銷外部轉寫服務憑證。',
   },
 
   settings: {
@@ -90,6 +93,7 @@ export default {
       succeeded24h: '過去24小時成功',
       failed24h: '過去24小時失敗',
       skipped24h: '過去24小時略過',
+      cost24h: '過去24小時費用',
     },
     filter: {
       all: '全部狀態',
@@ -104,6 +108,7 @@ export default {
       model: '模型',
       progress: '頁數與分段',
       tokens: 'Token 用量',
+      cost: '費用',
       started: '開始時間',
     },
     states: {
@@ -115,6 +120,9 @@ export default {
     pagesCount: '{n}頁',
     chunksCount: '{n}個分段',
     tokensSummary: '輸入{input} · 輸出{output}',
+    unpriced: '未定價',
+    unpricedNotice: '過去24小時有{n}筆任務在價目表找不到單價，暫以{zero}計費。',
+    managePrices: '前往價目與費用設定',
     empty: '尚未有任何轉寫任務記錄。',
     loadMore: '載入更多',
   },

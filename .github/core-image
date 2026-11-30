@@ -6,4 +6,4 @@
 # To move it (README, Moving the Core pin): take the new image's tag and
 # digest from the package's page or Core's CI run, write them below, refresh
 # api/catalogue.json from a Core of that version, and push both together.
-ghcr.io/aishie-education/aishie-core:sha-c1a01ee@sha256:1e8cf4da4e78feaed1c9b3bde14d4f302d22c1b085658a4d42d2c020500f1746
+ghcr.io/aishie-education/aishie-core:sha-e751b50@sha256:2411e843e6072ac12319d4d12c1146f97cc946a897c4f81d74201a588d522cc4

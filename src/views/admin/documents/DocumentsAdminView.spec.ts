@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import ElementPlus from 'element-plus'
 import * as icons from '@element-plus/icons-vue'
 import { ApiError } from '@/api/http'
@@ -29,6 +30,16 @@ const mockState = {
     external_service_active: false,
     effective_mode: 'disabled',
   },
+  credentials: [
+    {
+      id: 'cred-1',
+      token_prefix: 'abc123',
+      label: 'legacy-worker',
+      created_at: '2026-10-01T00:00:00Z',
+      live: true,
+      claims_held: 0,
+    },
+  ],
   providers: [
     {
       id: 'gemini',
@@ -47,6 +58,15 @@ const mockState = {
       requires_region: true,
     },
   ],
+  summary: {
+    pending: 0,
+    running: 0,
+    succeeded_24h: 1,
+    failed_24h: 0,
+    skipped_24h: 0,
+    cost_24h_usd: '0.012500',
+    unpriced_24h: 0,
+  },
   jobs: [
     {
       id: 'j1',
@@ -70,6 +90,8 @@ const mockState = {
       input_tokens: 500,
       output_tokens: 200,
       reasoning_tokens: 0,
+      cost_usd: '0.012500',
+      unpriced: false,
       error_code: null,
       error_message: null,
       started_at: '2026-11-29T09:50:00Z',
@@ -95,7 +117,7 @@ vi.mock('@/api/http', async (orig) => {
           display_name: 'Admin',
           status: 'active',
           platform_role: 'admin',
-          document_transcription: mockState.settings.enabled,
+          document_transcription: mockState.settings.enabled || mockState.status.external_service_active,
         }
       }
       if (tool === 'document_text.admin_settings') {
@@ -107,9 +129,15 @@ vi.mock('@/api/http', async (orig) => {
       }
       if (tool === 'document_text.admin_jobs') {
         return {
-          summary: { pending: 0, running: 0, succeeded_24h: 1, failed_24h: 0, skipped_24h: 0 },
+          summary: structuredClone(mockState.summary),
           jobs: structuredClone(mockState.jobs),
           has_more: false,
+        }
+      }
+      if (tool === 'service.list_credentials') {
+        return {
+          scope: 'document_text',
+          credentials: structuredClone(mockState.credentials),
         }
       }
       throw new Error(`unexpected read ${tool}`)
@@ -131,13 +159,34 @@ vi.mock('@/api/http', async (orig) => {
           concurrency: Number(args.concurrency ?? 2),
           version: mockState.settings.version + 1,
         }
-        mockState.status.effective_mode = mockState.settings.enabled ? 'builtin' : 'disabled'
+        mockState.status.effective_mode = mockState.settings.enabled
+          ? 'builtin'
+          : mockState.status.external_service_active
+            ? 'external_service'
+            : 'disabled'
         return {
           status: 'executed',
           actionId: 'a1',
           reviewState: 'none',
           replayed: false,
           result: structuredClone(mockState.settings),
+        }
+      }
+      if (tool === 'service.revoke_credential') {
+        const cred = mockState.credentials.find((c) => c.id === args.credential_id)
+        if (cred) cred.live = false
+        mockState.status.external_service_active = mockState.credentials.some((c) => c.live)
+        mockState.status.effective_mode = mockState.settings.enabled
+          ? 'builtin'
+          : mockState.status.external_service_active
+            ? 'external_service'
+            : 'disabled'
+        return {
+          status: 'executed',
+          actionId: 'a2',
+          reviewState: 'none',
+          replayed: false,
+          result: { ok: true, claims_released: 0 },
         }
       }
       throw new Error(`unexpected write ${tool}`)
@@ -154,20 +203,45 @@ const { default: DocumentsAdminView } = await import('../DocumentsAdminView.vue'
 
 enableAutoUnmount(afterEach)
 
-beforeEach(() => {
+const EmptyRouteView = { render: () => null }
+let router: ReturnType<typeof createRouter>
+
+beforeEach(async () => {
   setActivePinia(createPinia())
   setLocale('en')
   calls.length = 0
   failConflictOnce = false
   mockState.settings.enabled = false
   mockState.settings.version = 3
+  mockState.status.external_service_active = false
   mockState.status.effective_mode = 'disabled'
+  mockState.credentials[0].live = true
+  mockState.summary = {
+    pending: 0,
+    running: 0,
+    succeeded_24h: 1,
+    failed_24h: 0,
+    skipped_24h: 0,
+    cost_24h_usd: '0.012500',
+    unpriced_24h: 0,
+  }
+  mockState.jobs[0].cost_usd = '0.012500'
+  mockState.jobs[0].unpriced = false
+
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/admin/documents', name: 'admin-documents', component: EmptyRouteView },
+      { path: '/admin/runtime', name: 'admin-runtime', component: EmptyRouteView },
+    ],
+  })
+  await router.push('/admin/documents')
 })
 
 function mountView() {
   return mount(DocumentsAdminView, {
     attachTo: document.body,
-    global: { plugins: [i18n, ElementPlus], components: icons },
+    global: { plugins: [router, i18n, ElementPlus], components: icons },
   })
 }
 
@@ -180,6 +254,8 @@ describe('DocumentsAdminView', () => {
     expect(w.text()).toContain('Document transcription')
     expect(w.text()).toContain('slides.pdf')
     expect(w.find('[data-stat="succeeded"]').text()).toBe('1')
+    expect(w.find('[data-stat="cost"]').text()).toBe('US$0.0125')
+    expect(w.find('.doc-jobs__cost').text()).toBe('US$0.0125')
 
     await w.get('.doc-settings__test').trigger('click')
     await flushPromises()
@@ -210,5 +286,44 @@ describe('DocumentsAdminView', () => {
     const settingsReads = calls.filter((c) => c.tool === 'document_text.admin_settings')
     expect(settingsReads.length).toBeGreaterThanOrEqual(2)
     expect(ApiError).toBeDefined()
+  })
+
+  it('revokes legacy external document_text credentials from the notice banner', async () => {
+    mockState.status.external_service_active = true
+    mockState.status.effective_mode = 'external_service'
+
+    const w = mountView()
+    await flushPromises()
+    await flushPromises()
+
+    expect(w.find('.doc-settings__mode-tag').text()).toBe('External service')
+    await w.get('.doc-settings__revoke-external').trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(calls.some((c) => c.tool === 'service.list_credentials')).toBe(true)
+    const revokeCall = calls.find((c) => c.tool === 'service.revoke_credential')
+    expect(revokeCall?.args).toEqual({ scope: 'document_text', credential_id: 'cred-1' })
+    expect(w.find('.doc-settings__revoke-external').exists()).toBe(false)
+    expect(w.find('.doc-settings__mode-tag').text()).toBe('Disabled')
+  })
+
+  it('highlights unpriced transcription jobs and links to the pricing tab', async () => {
+    mockState.summary.unpriced_24h = 1
+    mockState.summary.cost_24h_usd = '0.000000'
+    mockState.jobs[0].cost_usd = '0.000000'
+    mockState.jobs[0].unpriced = true
+
+    const w = mountView()
+    await flushPromises()
+    await flushPromises()
+
+    expect(w.find('.doc-jobs__unpriced').text()).toContain('no unit price in the price table')
+    expect(w.text()).toContain('Unpriced')
+
+    await w.get('.doc-jobs__manage-prices').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-runtime')
+    expect(router.currentRoute.value.query.tab).toBe('pricing')
   })
 })
