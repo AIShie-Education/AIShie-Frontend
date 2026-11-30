@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { courseCodeText } from '@/utils/parts'
-import { formatBytes, formatCount, formatDateTime } from '@/utils/format'
+import { formatBytes, formatCount, formatDateTime, formatMoney } from '@/utils/format'
 import AppEmpty from '@/components/AppEmpty.vue'
 import AppTag from '@/components/AppTag.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -15,6 +16,7 @@ import {
 } from './documentsAdmin'
 
 const { t, te } = useI18n()
+const router = useRouter()
 
 const stateFilter = ref('')
 const extraJobs = shallowRef<AdminTranscriptionJob[]>([])
@@ -47,8 +49,14 @@ const summary = computed<AdminTranscriptionSummary>(
       succeeded_24h: 0,
       failed_24h: 0,
       skipped_24h: 0,
+      cost_24h_usd: '0.000000',
+      unpriced_24h: 0,
     },
 )
+
+function goToPricing() {
+  void router.push({ name: 'admin-runtime', query: { tab: 'pricing' } })
+}
 const allJobs = computed(() => [...(jobsReq.data.value?.jobs ?? []), ...extraJobs.value])
 const hasMore = computed(() => (extraJobs.value.length ? hasMoreExtra.value : !!jobsReq.data.value?.has_more))
 
@@ -135,7 +143,32 @@ function stateLabel(state: string): string {
         <span class="doc-jobs__stat-label">{{ t('documentsAdmin.jobs.summary.skipped24h') }}</span>
         <strong class="doc-jobs__stat-val" data-stat="skipped">{{ formatCount(summary.skipped_24h) }}</strong>
       </div>
+      <div class="doc-jobs__stat">
+        <span class="doc-jobs__stat-label">{{ t('documentsAdmin.jobs.summary.cost24h') }}</span>
+        <strong class="doc-jobs__stat-val" data-stat="cost">{{ formatMoney(summary.cost_24h_usd) }}</strong>
+      </div>
     </div>
+
+    <el-alert
+      v-if="summary.unpriced_24h > 0"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="doc-jobs__unpriced"
+    >
+      <template #title>
+        {{
+          t(
+            'documentsAdmin.jobs.unpricedNotice',
+            { n: formatCount(summary.unpriced_24h), zero: formatMoney(0) },
+            summary.unpriced_24h,
+          )
+        }}
+      </template>
+      <el-button size="small" class="doc-jobs__manage-prices" @click="goToPricing">
+        {{ t('documentsAdmin.jobs.managePrices') }}
+      </el-button>
+    </el-alert>
 
     <AsyncState :loading="jobsReq.loading.value && !jobsReq.data.value" :error="jobsReq.error.value" @retry="reload">
       <AppEmpty v-if="!allJobs.length" :text="t('documentsAdmin.jobs.empty')" class="doc-jobs__empty" />
@@ -197,6 +230,17 @@ function stateLabel(state: string): string {
                     output: formatCount(row.output_tokens),
                   })
                 }}
+              </span>
+              <span v-else class="app-muted">—</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('documentsAdmin.jobs.col.cost')" min-width="110" align="right">
+            <template #default="{ row }">
+              <span v-if="row.state === 'running'" class="app-muted">—</span>
+              <AppTag v-else-if="row.unpriced" tone="wait">{{ t('documentsAdmin.jobs.unpriced') }}</AppTag>
+              <span v-else-if="(row.chunks ?? 0) > 0 || row.model === 'text_file'" class="doc-jobs__cost">
+                {{ formatMoney(row.cost_usd) }}
               </span>
               <span v-else class="app-muted">—</span>
             </template>
@@ -270,6 +314,13 @@ function stateLabel(state: string): string {
 .doc-jobs__tokens,
 .doc-jobs__started {
   font-size: var(--app-text-sm);
+}
+.doc-jobs__cost {
+  font-size: var(--app-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.doc-jobs__unpriced {
+  margin-bottom: var(--app-space-md);
 }
 .doc-jobs__err {
   font-size: var(--app-text-sm);

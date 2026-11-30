@@ -11,6 +11,7 @@ export type AdminTranscriptionJobsIn = ToolIn<'document_text.admin_jobs'>
 export type AdminTranscriptionJobsOut = ToolOut<'document_text.admin_jobs'>
 export type AdminTranscriptionSummary = AdminTranscriptionJobsOut['summary']
 export type AdminTranscriptionJob = NonNullable<AdminTranscriptionJobsOut['jobs']>[number]
+export type ExternalServiceCredentialsOut = ToolOut<'service.list_credentials'>
 
 export interface SettingsForm {
   enabled: boolean
@@ -126,4 +127,16 @@ export function fetchTranscriptionJobs(
   args: AdminTranscriptionJobsIn,
 ): Promise<AdminTranscriptionJobsOut> {
   return read('document_text.admin_jobs', args)
+}
+
+export function fetchExternalTranscriptionCredentials(): Promise<ExternalServiceCredentialsOut> {
+  return read('service.list_credentials', { scope: 'document_text' })
+}
+
+export function revokeExternalTranscriptionCredential(credentialId: string, idempotencyKey?: string) {
+  return write(
+    'service.revoke_credential',
+    { scope: 'document_text', credential_id: credentialId },
+    { idempotencyKey },
+  )
 }

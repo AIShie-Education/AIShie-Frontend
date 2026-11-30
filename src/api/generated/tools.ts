@@ -3670,6 +3670,7 @@ export interface DocumentTextAdminJobsOut {
         attempts: number
         byte_size: number
         chunks: null | number
+        cost_usd: string
         course_code: string
         course_id: string
         course_section: string
@@ -3692,16 +3693,19 @@ export interface DocumentTextAdminJobsOut {
         reasoning_tokens: number
         started_at: string
         state: string
+        unpriced: boolean
         version_id: string
       }[]
   next_before_id?: null | string
   next_before_started_at?: null | string
   summary: {
+    cost_24h_usd: string
     failed_24h: number
     pending: number
     running: number
     skipped_24h: number
     succeeded_24h: number
+    unpriced_24h: number
   }
 }
 

@@ -8915,6 +8915,9 @@
                     "integer"
                   ]
                 },
+                "cost_usd": {
+                  "type": "string"
+                },
                 "course_code": {
                   "type": "string"
                 },
@@ -9005,6 +9008,9 @@
                 "state": {
                   "type": "string"
                 },
+                "unpriced": {
+                  "type": "boolean"
+                },
                 "version_id": {
                   "format": "uuid",
                   "type": "string"
@@ -9032,6 +9038,8 @@
                 "input_tokens",
                 "output_tokens",
                 "reasoning_tokens",
+                "cost_usd",
+                "unpriced",
                 "error_code",
                 "error_message",
                 "started_at",
@@ -9061,6 +9069,9 @@
           "summary": {
             "additionalProperties": false,
             "properties": {
+              "cost_24h_usd": {
+                "type": "string"
+              },
               "failed_24h": {
                 "type": "integer"
               },
@@ -9075,6 +9086,9 @@
               },
               "succeeded_24h": {
                 "type": "integer"
+              },
+              "unpriced_24h": {
+                "type": "integer"
               }
             },
             "required": [
@@ -9082,7 +9096,9 @@
               "running",
               "succeeded_24h",
               "failed_24h",
-              "skipped_24h"
+              "skipped_24h",
+              "cost_24h_usd",
+              "unpriced_24h"
             ],
             "type": "object"
           }
