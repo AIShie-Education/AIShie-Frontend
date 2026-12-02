@@ -1,15 +1,15 @@
 name: CI
 
-# Runs on every pull request and on main. On a pull request it only checks. A
-# push to main whose checks all pass is published and deployed: publish.yml
-# tests its image and pushes it to GHCR, for the compose stack, and deploy.yml
-# deploys the very build the checks passed to edge. Releases come from
+# Runs on every pull request and on main. On a pull request it checks and
+# verifies packaging of frontend-dist.tar.gz. A push to main whose checks all
+# pass is handed to publish.yml, which publishes frontend-dist.tar.gz to the
+# rolling edge pre-release and dispatches AIShie-Deploy. Releases come from
 # release.yml, on version tags, which runs these same checks by calling this
 # workflow.
 #
 # The end-to-end tests run the build against a real AIshie Core: the one
-# pinned in .github/core-image, pulled from GHCR, and api/catalogue.json must
-# be that Core's tool catalogue.
+# pinned in .github/core-image, and api/catalogue.json must be that Core's tool
+# catalogue.
 
 on:
   pull_request:
@@ -115,7 +115,7 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck -s sh deploy/aishie-web-deploy deploy/setup-web.sh scripts/pack-dist.sh
-          shellcheck deploy/aishie-web-deploy_test.sh scripts/ci-core.sh scripts/ci-runtime.sh scripts/test-image.sh
+          shellcheck deploy/aishie-web-deploy_test.sh scripts/ci-core.sh scripts/ci-runtime.sh
       # On Ubuntu, like the server: GNU tar and mv, and dash as /bin/sh.
       - run: deploy/aishie-web-deploy_test.sh
 
@@ -132,18 +132,14 @@ jobs:
       # tool's advisory is about the machine that runs it.
       - run: npm audit --omit=dev --audit-level=high
 
-  # The image, built for this machine and tested (scripts/test-image.sh): it
-  # must serve the build check made, file for file, by the rules
-  # deploy/setup-web.sh's site has. On a push nothing is built here: a push
-  # publishes, and publish.yml (main) or release.yml (a tag) tests the image it
-  # is about to push, as this does. Plain docker, and actions/* only, as the
-  # rest of a pull request's checks.
-  image:
-    name: the image
+  # Verify frontend-dist.tar.gz packaging on pull requests and non-push runs
+  # (main and tag pushes pack and publish via publish.yml / release.yml).
+  package:
+    name: frontend-dist.tar.gz
     needs: check
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,16 +155,31 @@ jobs:
             echo "version=$(git describe --tags --always)"
             echo "commit=${GITHUB_SHA:0:7}"
           } | tee -a "$GITHUB_OUTPUT"
-      - name: Build
+      - name: Pack & verify frontend-dist.tar.gz
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           COMMIT: ${{ steps.meta.outputs.commit }}
-        run: docker build --build-arg VERSION="$VERSION" --build-arg COMMIT="$COMMIT" -t aishie-frontend:test .
-      - name: Test the image
-        env:
-          EXPECT_VERSION: ${{ steps.meta.outputs.version }}
-          EXPECT_COMMIT: ${{ steps.meta.outputs.commit }}
-        run: scripts/test-image.sh aishie-frontend:test "$RUNNER_TEMP/dist"
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          case "$VERSION" in
+            '' | *[!0-9A-Za-z.+_-]*) echo "::error::VERSION must be letters, digits and . + _ -: $VERSION"; exit 1 ;;
+          esac
+          case "$COMMIT" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::COMMIT must be 7 hex digits: $COMMIT"; exit 1 ;;
+          esac
+          [ ! -e "$dist/version.json" ] || { echo "::error::$dist already has version.json"; exit 1; }
+          printf '{"version":"%s","commit":"%s"}\n' "$VERSION" "$COMMIT" > "$dist/version.json"
+          scripts/pack-dist.sh "$dist" "$RUNNER_TEMP/frontend-dist.tar.gz"
+          (cd "$RUNNER_TEMP" && sha256sum frontend-dist.tar.gz > frontend-dist.tar.gz.sha256 && sha256sum -c frontend-dist.tar.gz.sha256)
+          tar -tzf "$RUNNER_TEMP/frontend-dist.tar.gz" > "$RUNNER_TEMP/files"
+          grep -qx '\./index\.html' "$RUNNER_TEMP/files"
+          grep -qx '\./version\.json' "$RUNNER_TEMP/files"
+          grep -qE '^\./assets/.*\.js$' "$RUNNER_TEMP/files"
+          if grep -qE '(^|/)(node_modules|package\.json|package-lock\.json|\.env[^/]*|tsconfig[^/]*\.json|vite\.config\.ts)(/|$)|\.(ts|vue)$' "$RUNNER_TEMP/files"; then
+            echo "::error::unexpected source or config files in frontend-dist.tar.gz"
+            exit 1
+          fi
 
   # The build check made, served by vite preview, against the pinned Core on a
   # scratch database. Core's catalogue is checked here too, while it is up:
@@ -337,31 +348,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # A green push to main: its image, tested and pushed to GHCR as :sha-<commit>,
-  # and :edge while it is main's tip. Pull requests, the weekly run and a
-  # release's run of these checks publish nothing here (release.yml publishes
-  # a release's image). audit does not hold it back: a new advisory is for a
-  # person to weigh, and it still shows red here.
+  # A green push to main: pack frontend-dist.tar.gz, publish to the rolling
+  # edge pre-release, and dispatch AIShie-Deploy. Pull requests, the weekly
+  # run, and a release's run of these checks publish nothing here (release.yml
+  # publishes a release's tarball). audit does not hold it back: a new
+  # advisory is for a person to weigh, and it still shows red here.
   publish:
     needs: [check, scripts, e2e, provider-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
-      contents: read
-      packages: write
+      contents: write
     uses: ./.github/workflows/publish.yml
-
-  # A green push to main: the build its checks passed, deployed to edge.
-  # Pull requests, the weekly run and a release's run of these checks deploy
-  # nothing. audit does not hold it back: a new advisory is for a person to
-  # weigh, and it still shows red here.
-  deploy-edge:
-    needs: [check, scripts, e2e, provider-e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: edge
-      artifact: web-${{ github.sha }}
-    # A called workflow sees no secret its caller does not pass: see deploy.yml.
     secrets: inherit

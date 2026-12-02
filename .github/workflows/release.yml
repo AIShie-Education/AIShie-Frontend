@@ -5,15 +5,9 @@ name: Release
 #
 #   git tag -s v0.1.0 -m "v0.1.0" && git push origin v0.1.0
 #
-# It checks the tagged commit again, all of CI (ci.yml, called), then
-# publishes its image in GHCR, tested first against the build those checks
-# passed (scripts/test-image.sh), and that build on the release page: a
-# tarball of dist/, its SHA-256, and notes that say which Core it was checked
-# against and which image is the release's. A tag with a hyphen (v0.1.0-rc.1)
-# is a pre-release: its image gets its own version tag and nothing else, and
-# it is deployed to edge through deploy.yml. A stable release is not
-# deployed by itself: stable is deployed by running the Deploy workflow by
-# hand, from the tag, and the run's summary says how.
+# It checks the tagged commit again (ci.yml, called), packs frontend-dist.tar.gz
+# (with index.html, assets/, and version.json) and its SHA-256 onto the GitHub
+# Release, and dispatches AIShie-Deploy to package the single-tenant container.
 
 on:
   push:
@@ -25,9 +19,6 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  IMAGE: ghcr.io/aishie-education/aishie-frontend
 
 # Each run block is bash with -o pipefail: a pipeline fails when any command
 # in it does, not only when its last one does.
@@ -57,130 +48,19 @@ jobs:
   ci:
     needs: tag
     permissions:
-      contents: read
-      # ci.yml's publish job asks for write, and runs on a push to main only,
-      # never here; but a called workflow's jobs may ask for no more than
-      # their caller gives, whether they run or not.
-      packages: write
+      contents: write
     uses: ./.github/workflows/ci.yml
 
-  # The image of the build CI checked, for the compose stack (AIShie-Deploy):
-  # tested first, then pushed as X.Y.Z and X.Y, and as latest and stable when
-  # this is the highest stable release; a pre-release as X.Y.Z-rc.N only. Nothing in its
-  # last stage runs a command, so the second architecture needs no emulation.
-  image:
-    needs: ci
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write # push to GHCR
-      id-token: write
-      attestations: write
-    outputs:
-      image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the tags, to know the highest release
-      # latest and stable are the highest stable release, said each time: a
-      # fix to an older line is not the latest, as on the release page.
-      - id: what
-        name: Commit, and whether this is the latest
-        run: |
-          top=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
-          {
-            echo "commit=${GITHUB_SHA:0:7}"
-            if [ "$top" = "$GITHUB_REF_NAME" ]; then echo "latest=true"; else echo "latest=false"; fi
-          } | tee -a "$GITHUB_OUTPUT"
-      # The build CI checked, which the image must serve file for file.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-${{ github.sha }}
-          path: ${{ runner.temp }}/dist
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          # 1.2.3 and 1.2 for a stable release; a pre-release only 1.2.3-rc.1.
-          flavor: latest=${{ steps.what.outputs.latest }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=stable,enable=${{ steps.what.outputs.latest == 'true' }}
-          # The version /version.json says, the tag as it was pushed, as on
-          # main (git describe).
-          labels: |
-            org.opencontainers.image.version=${{ github.ref_name }}
-      # For this machine's Docker, to be tested before anything is pushed. The
-      # push below builds the same again and takes this build's layers from
-      # the builder's cache.
-      - name: Build for the test
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: aishie-frontend:test
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ github.ref_name }}
-            COMMIT=${{ steps.what.outputs.commit }}
-          provenance: false
-      - name: Test the image
-        env:
-          EXPECT_VERSION: ${{ github.ref_name }}
-          EXPECT_COMMIT: ${{ steps.what.outputs.commit }}
-          EXPECT_REVISION: ${{ github.sha }}
-          EXPECT_SOURCE: ${{ github.server_url }}/${{ github.repository }}
-        run: scripts/test-image.sh aishie-frontend:test "$RUNNER_TEMP/dist"
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ github.ref_name }}
-            COMMIT=${{ steps.what.outputs.commit }}
-          provenance: mode=max
-          sbom: true
-      # The image pushed is the one tested: the same layers, for this
-      # machine's architecture. Built twice, it is the builder's cache that
-      # makes them so, and this says that it did, before the release is published.
-      - name: The image pushed is the image tested
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          tested=$(docker image inspect aishie-frontend:test --format '{{json .RootFS.Layers}}' | jq -c .)
-          pushed=$(docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json (index .Image "linux/amd64").RootFS.DiffIDs}}' | jq -c .)
-          [ "$tested" = "$pushed" ] \
-            || { echo "::error::$IMAGE@$DIGEST is not the image tested: its linux/amd64 layers are $pushed, the tested one's $tested"; exit 1; }
-      # Artifact attestations need GitHub Enterprise Cloud on a private
-      # repository, and would fail the run after the image is pushed. Set the
-      # variable ATTESTATIONS to "true" where they are available.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: ${{ !github.event.repository.private || vars.ATTESTATIONS == 'true' }}
-        with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
-  # The release page, once its image is in GHCR.
+  # The release page, with frontend-dist.tar.gz (including version.json) and
+  # its SHA-256, then dispatch AIShie-Deploy.
   publish:
-    needs: [ci, image]
+    needs: [ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write # create the release
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,20 +69,19 @@ jobs:
         with:
           name: web-${{ github.sha }}
           path: dist
-      - name: Pack, and publish the release
+      - name: Pack frontend-dist.tar.gz & publish release
         env:
-          GH_TOKEN: ${{ github.token }}
-          IMAGE_REF: ${{ needs.image.outputs.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag=$GITHUB_REF_NAME
-          name=aishie-web-$tag.tar.gz
-          scripts/pack-dist.sh dist "$name"
-          sha256sum "$name" > "$name.sha256"
-          # The notes cover what is new since the release before: for a stable
-          # release, the stable one before, pre-releases included. The latest
-          # release is the highest stable version, said each time: left to
-          # itself, GitHub makes every new release the latest, a fix to an
-          # older line too.
+          commit=${GITHUB_SHA:0:7}
+          [ ! -e dist/version.json ] || { echo "::error::dist/ already has version.json"; exit 1; }
+          printf '{"version":"%s","commit":"%s"}\n' "$tag" "$commit" > dist/version.json
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          name=frontend-dist.tar.gz
+          scripts/pack-dist.sh dist "$out/$name"
+          (cd "$out" && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256")
           flags=()
           if [[ $tag == *-* ]]; then
             flags=(--prerelease)
@@ -221,56 +100,45 @@ jobs:
             echo
             echo "Its end-to-end tests ran against \`$pin\`, and its API types are that Core's tool catalogue: deploy it beside that version of Core, or a later one that keeps its tools."
             echo
-            echo "## Deploying"
+            echo "## Packaging"
             echo
-            echo "The image \`$IMAGE:${tag#v}\` is this build, served on :8080, for the compose stack (AIShie-Deploy); it is \`$IMAGE_REF\`."
-            echo
-            echo "\`$name\` is the build (\`dist/\`), for a server set up with \`deploy/setup-web.sh\`: the Deploy workflow ships it (docs/deploying.md). \`$name.sha256\` is its checksum."
+            echo "\`$name\` is the production static bundle (\`index.html\`, \`assets/\`, \`version.json\`), packaged into \`ghcr.io/aishie-education/aishie-tenant\` by \`AIShie-Deploy\`. \`$name.sha256\` is its checksum."
           } > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" > /dev/null 2>&1; then
-            # A re-run: the release is there, perhaps without its files.
-            gh release upload "$tag" "$name" "$name.sha256" --clobber
+            gh release upload "$tag" "$out/$name" "$out/$name.sha256" --clobber
           else
-            gh release create "$tag" "$name" "$name.sha256" --verify-tag --title "$tag" \
+            gh release create "$tag" "$out/$name" "$out/$name.sha256" --verify-tag --title "$tag" \
               --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${flags[@]}"
           fi
-
-  # A pre-release goes to edge by itself, with the build its checks passed.
-  edge:
-    needs: publish
-    if: contains(github.ref_name, '-')
-    permissions:
-      contents: read
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: edge
-      artifact: web-${{ github.sha }}
-    secrets: inherit # the deploy target's credentials: see deploy.yml
-
-  # A stable release is deployed to stable only when somebody runs Deploy for
-  # it.
-  stable:
-    needs: [image, publish]
-    if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: How to deploy it
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !github.event.repository.private || vars.ATTESTATIONS == 'true' }}
+        with:
+          subject-checksums: ${{ runner.temp }}/out/frontend-dist.tar.gz.sha256
+      - name: Trigger AIShie-Deploy Packer (repository_dispatch)
         env:
-          IMAGE_REF: ${{ needs.image.outputs.image }}
+          DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN || secrets.AISHIE_PACKER_TOKEN }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::notice::DEPLOY_DISPATCH_TOKEN is not set (cross-repo repository_dispatch requires a fine-grained PAT with Contents read/write on AIShie-Education/AIShie-Deploy); skipping"
+            exit 0
+          fi
+          channel=stable
+          case "$GITHUB_REF_NAME" in
+            *-*) channel=prerelease ;;
+          esac
+          GH_TOKEN="$DISPATCH_TOKEN" gh api repos/AIShie-Education/AIShie-Deploy/dispatches \
+            --method POST \
+            -f event_type=upstream-release \
+            -f "client_payload[repo]=$GITHUB_REPOSITORY" \
+            -f "client_payload[channel]=$channel" \
+            -f "client_payload[tag]=$GITHUB_REF_NAME" \
+            -f "client_payload[version]=$GITHUB_REF_NAME" \
+            -f "client_payload[sha]=$GITHUB_SHA"
+      - name: Summary
         run: |
           {
-            echo "## $GITHUB_REF_NAME is released"
+            echo "## $GITHUB_REF_NAME released (frontend-dist.tar.gz & Packer dispatch)"
             echo
-            echo "To deploy it to stable: Actions → Deploy → Run workflow, with"
-            echo
-            echo "- Use workflow from: tag \`$GITHUB_REF_NAME\`"
-            echo "- environment: \`stable\`"
-            echo "- ref: empty (or \`$GITHUB_REF_NAME\`)"
-            echo
-            echo "Deploy ships the release's own tarball, and says what it is before it goes on."
-            echo
-            echo "Its image, for the compose stack, is \`$IMAGE:${GITHUB_REF_NAME#v}\`: this run pushed it as \`$IMAGE_REF\`."
-            echo
-            echo "Stable was called production until the environments were renamed: GitHub does not carry production's protection rules over to \`stable\`, so give \`stable\` the same rules before its first deploy (docs/deploying.md, Settings from before the rename)."
+            echo "- Release assets uploaded to \`$GITHUB_REPOSITORY@$GITHUB_REF_NAME\`."
+            echo "- \`AIShie-Deploy\` will package \`ghcr.io/aishie-education/aishie-tenant\`."
           } | tee -a "$GITHUB_STEP_SUMMARY"
