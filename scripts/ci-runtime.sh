@@ -30,9 +30,18 @@ if [ -n "${RUNTIME_BIN:-}" ]; then
   mode=binary
   [ -x "$RUNTIME_BIN" ] || fail "RUNTIME_BIN=$RUNTIME_BIN is not a program"
 else
-  mode=docker
   IMAGE=${RUNTIME_IMAGE:-$(grep -v -e '^#' -e '^[[:space:]]*$' "$here/.github/runtime-image" | tail -n 1)}
   [ -n "$IMAGE" ] || fail ".github/runtime-image names no image"
+  case "$IMAGE" in
+    release:*)
+      mode=release
+      RELEASE_TAG=${IMAGE#release:}
+      RUNTIME_BIN="$DIR/bin/aishie-agent-runtime"
+      ;;
+    *)
+      mode=docker
+      ;;
+  esac
 fi
 
 [ -f "$CORE_DIR/env" ] || fail "start the throwaway Core first: $CORE_DIR/env is missing"
@@ -109,6 +118,26 @@ start() {
   curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/runtime/api/v1/info" || rc=$?
   [ "$rc" = 7 ] || fail "something already listens on 127.0.0.1:$PORT"
   mkdir -p "$DIR"
+  if [ "$mode" = release ]; then
+    command -v gh >/dev/null 2>&1 || fail "gh CLI is required for release: pins in .github/runtime-image"
+    local arch asset
+    case "$(uname -m)" in
+      x86_64|amd64) arch=amd64 ;;
+      aarch64|arm64) arch=arm64 ;;
+      *) fail "unsupported architecture $(uname -m) for Runtime release binary" ;;
+    esac
+    asset="aishie-agent-runtime-linux-$arch"
+    rm -rf "${DIR:?}/bin" "${DIR:?}/runner"
+    mkdir -p "$DIR/bin" "$DIR/runner"
+    gh release download "$RELEASE_TAG" --repo AIShie-Education/AIShie-Agent-Runtime \
+      --dir "$DIR/bin" --pattern "$asset" --pattern "aishie-agent-runtime-runner.tar.gz" --pattern "aishie-agent-runtime.sha256" --clobber
+    (cd "$DIR/bin" && grep -E "  ($asset|aishie-agent-runtime-runner\\.tar\\.gz)\$" aishie-agent-runtime.sha256 | sha256sum -c -)
+    chmod +x "$DIR/bin/$asset"
+    tar -xzf "$DIR/bin/aishie-agent-runtime-runner.tar.gz" -C "$DIR/runner"
+    RUNTIME_BIN="$DIR/bin/$asset"
+    RUNNER_ENTRY="$DIR/runner/dist/index.js"
+    mode=binary
+  fi
   local unowned
   unowned=$(unowned_agent) || fail "Core did not register the unowned runtime agent"
   mkdir -p "$DIR/secrets/kek"

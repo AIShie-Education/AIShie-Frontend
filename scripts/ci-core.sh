@@ -61,9 +61,18 @@ if [ -n "${CORE_BIN:-}" ]; then
   mode=binary
   [ -x "$CORE_BIN" ] || die "CORE_BIN=$CORE_BIN is not a program"
 else
-  mode=docker
   IMAGE=${CORE_IMAGE:-$(grep -v -e '^#' -e '^[[:space:]]*$' "$here/.github/core-image" | tail -n 1)}
   [ -n "$IMAGE" ] || die ".github/core-image names no image"
+  case "$IMAGE" in
+    release:*)
+      mode=release
+      RELEASE_TAG=${IMAGE#release:}
+      CORE_BIN="$DIR/bin/aishie-core"
+      ;;
+    *)
+      mode=docker
+      ;;
+  esac
 fi
 
 # core ARGS: a one-off aishie-core command, with standard input passed on.
@@ -116,7 +125,24 @@ start() {
   mkdir "$DIR/blobs"
   : > "$DIR/core.log"
 
-  if [ "$mode" = docker ]; then
+  if [ "$mode" = release ]; then
+    command -v gh >/dev/null 2>&1 || die "gh CLI is required for release: pins in .github/core-image"
+    local arch asset
+    case "$(uname -m)" in
+      x86_64|amd64) arch=amd64 ;;
+      aarch64|arm64) arch=arm64 ;;
+      *) die "unsupported architecture $(uname -m) for Core release binary" ;;
+    esac
+    asset="aishie-core-linux-$arch"
+    rm -rf "${DIR:?}/bin"
+    mkdir -p "$DIR/bin"
+    gh release download "$RELEASE_TAG" --repo AIShie-Education/AIShie-Core \
+      --dir "$DIR/bin" --pattern "$asset" --pattern "aishie-core.sha256" --clobber
+    (cd "$DIR/bin" && grep "  $asset\$" aishie-core.sha256 | sha256sum -c -)
+    chmod +x "$DIR/bin/$asset"
+    CORE_BIN="$DIR/bin/$asset"
+    mode=binary
+  elif [ "$mode" = docker ]; then
     command -v docker >/dev/null 2>&1 || die "there is no docker here: run a binary of Core with CORE_BIN"
     if ! docker pull -q "$IMAGE"; then
       if in_actions; then
